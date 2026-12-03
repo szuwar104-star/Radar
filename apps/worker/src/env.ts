@@ -11,6 +11,8 @@ export interface Env {
   SEC_USER_AGENT: string; // "AppName contact@example.com" — required by SEC fair-access policy
   ALLOWED_ORIGINS?: string; // comma-separated, for local dev only
   AI_MODEL?: string; // default model id; overridable in settings table
+  /** 'github' = fundamentals are imported by the GitHub Actions workflow (fits Workers Free); anything else = in the Worker. */
+  FUNDAMENTALS_SOURCE?: string;
 
   // secrets (wrangler secret put …) — never sent to the browser
   APP_PASSWORD?: string;

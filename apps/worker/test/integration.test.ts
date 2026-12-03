@@ -153,6 +153,16 @@ describe('API flows', () => {
     return (path: string, init: RequestInit = {}) => app.request(path, { ...init, headers: { cookie, 'content-type': 'application/json', ...(init.headers ?? {}) } }, env);
   }
 
+  it('points to GitHub Actions when fundamentals are imported there', async () => {
+    const env = makeEnv({ FUNDAMENTALS_SOURCE: 'github' });
+    await seedCompany(env);
+    const call = await authed(env);
+    const res = await call('/api/admin/import/fundamentals', { method: 'POST', body: JSON.stringify({ limit: 50 }) });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toContain('GitHub');
+    expect(env.JOBS.sent).toHaveLength(0);
+  });
+
   it('refuses a fundamentals import when no companies exist yet', async () => {
     const env = makeEnv();
     const call = await authed(env);

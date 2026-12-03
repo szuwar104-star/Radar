@@ -1,0 +1,52 @@
+name: Import fundamentów
+
+# Pobiera dane finansowe z SEC i zapisuje je w bazie D1 przez API Cloudflare.
+# Działa poza Workerem, bo parsowanie plików SEC nie mieści się w limicie
+# 10 ms CPU planu Workers Free. Wymaga sekretu repozytorium D1_API_TOKEN
+# (token Cloudflare z uprawnieniem "D1: Edit").
+
+on:
+  schedule:
+    - cron: '15 7 * * *'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Ile spółek (darmowe D1 pozwala na ok. 100–150 dziennie)'
+        default: '100'
+      ciks:
+        description: 'Opcjonalnie: konkretne numery CIK, po przecinku'
+        default: ''
+
+concurrency:
+  group: import-fundamentals
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check token
+        id: token
+        run: echo "ok=${{ secrets.D1_API_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
+      - name: Token missing
+        if: steps.token.outputs.ok != 'true'
+        run: echo "::notice::Brak sekretu D1_API_TOKEN. Dodaj go w Settings → Secrets and variables → Actions, aby import działał."
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.token.outputs.ok == 'true'
+      - name: Import
+        if: steps.token.outputs.ok == 'true'
+        working-directory: apps/worker
+        run: npm run import:fundamentals
+        env:
+          D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
+          CF_ACCOUNT_ID: 7d6dee59b7a41ec19161aecd090b4b33
+          LIMIT: ${{ inputs.limit || '100' }}
+          CIKS: ${{ inputs.ciks }}
