@@ -5,9 +5,9 @@ import { FIELD_BY_KEY, GROUP_LABEL, SCREENER_FIELDS, type FieldGroup, type Filte
 import { api, downloadPost } from '../lib/api';
 import { plSpolki } from '../lib/labels';
 import { fromApiFilters, isTextField, scaleFor, toApiFilters, type UiFilter } from '../lib/screener';
-import { Badge, Button, cx, Empty, ErrorBox, Input, Loading, Num, Panel, ScoreBar, Select } from '../components/ui';
+import { Badge, Button, cx, Empty, ErrorBox, Input, Loading, Num, Panel, ScoreBar, Select, VerdictBadge } from '../components/ui';
 
-const DEFAULT_COLUMNS = ['symbol', 'name', 'sector', 'marketCap', 'price', 'revenueGrowthYoY', 'grossMargin', 'operatingMargin', 'fcfMargin', 'evToSales', 'pe', 'sharesGrowthYoY', 'growthScore', 'qualityScore', 'valuationScore', 'riskScore', 'fundamentalsAsOf'];
+const DEFAULT_COLUMNS = ['symbol', 'name', 'verdict', 'sector', 'marketCap', 'price', 'revenueGrowthYoY', 'grossMargin', 'operatingMargin', 'fcfMargin', 'evToSales', 'pe', 'sharesGrowthYoY', 'growthScore', 'qualityScore', 'valuationScore', 'riskScore', 'fundamentalsAsOf'];
 const NUM_OPS: Array<[FilterOp, string]> = [['gt', '>'], ['gte', '≥'], ['lt', '<'], ['lte', '≤'], ['between', 'między'], ['notNull', 'ma wartość'], ['isNull', 'brak danych']];
 const TEXT_OPS: Array<[FilterOp, string]> = [['in', 'jedno z'], ['contains', 'zawiera'], ['notNull', 'ma wartość'], ['isNull', 'brak danych']];
 const GROUPS = [...new Set(SCREENER_FIELDS.map((f) => f.group))] as FieldGroup[];
@@ -77,6 +77,7 @@ function Cell({ k, row }: { k: string; row: ScreenResult['rows'][number] }) {
   const f = FIELD_BY_KEY.get(k);
   const v = row[k];
   if (!f) return null;
+  if (k === 'verdict') return <VerdictBadge code={v as string | null} />;
   if (k === 'symbol') return <span className="num font-semibold text-accent">{String(v)}</span>;
   if (f.unit === 'text') return <>{(v as string) ?? <span className="text-faint">—</span>}</>;
   if (f.unit === 'date') return <span className="num text-faint">{v ? String(v).slice(0, 10) : '—'}</span>;

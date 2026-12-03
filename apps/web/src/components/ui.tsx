@@ -1,5 +1,5 @@
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
-import { DASH, fmtByUnit, type FieldUnit } from '@equity-radar/core';
+import { DASH, fmtByUnit, VERDICT_DISCLAIMER, VERDICT_LABEL, type FieldUnit, type VerdictCode } from '@equity-radar/core';
 
 export const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ');
 
@@ -188,4 +188,11 @@ export function Confirm({ label, onConfirm, children }: { label: string; onConfi
       </Button>
     </span>
   );
+}
+
+/** KUPUJ / OBSERWUJ / UNIKAJ badge; null renders a neutral "brak danych". */
+export function VerdictBadge({ code }: { code: string | null | undefined }) {
+  const tone = { buy: 'pos', watch: 'warn', avoid: 'neg' } as const;
+  if (code !== 'buy' && code !== 'watch' && code !== 'avoid') return <Badge title={VERDICT_DISCLAIMER}>brak danych</Badge>;
+  return <Badge tone={tone[code as VerdictCode]} title={VERDICT_DISCLAIMER}>{VERDICT_LABEL[code as VerdictCode]}</Badge>;
 }

@@ -6,6 +6,7 @@ export * from './scoring';
 export * from './scoring-models';
 export * from './score-inputs';
 export * from './signals';
+export * from './verdict';
 export * from './dcf';
 export * from './insider';
 export * from './screener';

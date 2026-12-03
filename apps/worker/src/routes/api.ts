@@ -135,7 +135,7 @@ api.get('/companies/search', async (c) => {
 api.get('/companies/:id', async (c) => {
   const co = await resolveCompany(c.env.DB, c.req.param('id'));
   const db = c.env.DB;
-  const [company, securities, quote, metrics, scores, signals, filings, news, insider, quality, sources, stats] = await Promise.all([
+  const [company, securities, quote, metrics, scores, signals, filings, news, insider, quality, sources, stats, verdict] = await Promise.all([
     db.prepare(`SELECT * FROM companies WHERE id = ?1`).bind(co.id).first(),
     db.prepare(`SELECT id, symbol, exchange_code, currency, is_primary FROM securities WHERE company_id = ?1`).bind(co.id).all(),
     co.security_id ? db.prepare(`SELECT * FROM quotes WHERE security_id = ?1`).bind(co.security_id).first() : null,
@@ -148,6 +148,7 @@ api.get('/companies/:id', async (c) => {
     db.prepare(`SELECT check_type, severity, field, message, details_json, detected_at FROM data_quality_checks WHERE company_id = ?1 AND resolved_at IS NULL ORDER BY severity DESC LIMIT 50`).bind(co.id).all(),
     db.prepare(`SELECT provider_id, field, source_concept FROM field_sources WHERE company_id = ?1`).bind(co.id).all(),
     co.security_id ? db.prepare(`SELECT * FROM price_stats WHERE security_id = ?1`).bind(co.security_id).first() : null,
+    db.prepare(`SELECT verdict, reasons_json, computed_at FROM company_verdicts WHERE company_id = ?1`).bind(co.id).first<{ verdict: string | null; reasons_json: string; computed_at: string }>(),
   ]);
   return c.json({
     company,
@@ -162,6 +163,7 @@ api.get('/companies/:id', async (c) => {
     insider: insider.results,
     dataQuality: quality.results,
     fieldSources: sources.results,
+    verdict: verdict ? { code: verdict.verdict, ...(JSON.parse(verdict.reasons_json) as { reasons: string[]; notes: string[] }), computedAt: verdict.computed_at } : null,
   });
 });
 

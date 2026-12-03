@@ -221,18 +221,19 @@ export function signalStatements(db: D1Database, companyId: number, signals: Gro
 
 /** Rebuild the denormalized screener row for one company from metrics + scores. */
 export function screenerRowStatement(db: D1Database, companyId: number): D1PreparedStatement {
-  const metricFields = SCREENER_FIELDS.filter((f) => !['symbol', 'name', 'exchange', 'country', 'sector', 'industry', 'fundamentalsAsOf', 'priceAsOf', 'metricCoverage', 'qualityScore', 'growthScore', 'valuationScore', 'riskScore', 'avgVolume', 'perf1m', 'perf3m', 'perf6m', 'perf12m', 'distFrom52wHigh'].includes(f.key));
+  const metricFields = SCREENER_FIELDS.filter((f) => !['symbol', 'name', 'exchange', 'country', 'sector', 'industry', 'fundamentalsAsOf', 'priceAsOf', 'metricCoverage', 'qualityScore', 'growthScore', 'valuationScore', 'riskScore', 'verdict', 'avgVolume', 'perf1m', 'perf3m', 'perf6m', 'perf12m', 'distFrom52wHigh'].includes(f.key));
   const pivot = metricFields.map((f) => `MAX(CASE WHEN m.metric_key = '${f.key}' THEN m.value END) AS ${f.column}`).join(',\n');
   const cols = metricFields.map((f) => f.column);
   const scoreCol = (t: string) => `(SELECT value FROM company_scores WHERE company_id = c.id AND score_type = '${t}')`;
   return db
     .prepare(
       `INSERT OR REPLACE INTO screener_rows (company_id, security_id, symbol, name, exchange, country, sector, industry, currency,
-         ${cols.join(', ')}, quality_score, growth_score, valuation_score, risk_score, fundamentals_as_of, price_as_of, metric_coverage,
+         ${cols.join(', ')}, quality_score, growth_score, valuation_score, risk_score, verdict, fundamentals_as_of, price_as_of, metric_coverage,
          avg_volume, perf1m, perf3m, perf6m, perf12m, dist_from52w_high, updated_at)
        SELECT c.id, s.id, s.symbol, c.name, s.exchange_code, c.country, c.sector, c.industry, c.reporting_currency,
          ${cols.map((c) => `agg.${c}`).join(', ')},
          ${scoreCol('quality')}, ${scoreCol('growth')}, ${scoreCol('valuation')}, ${scoreCol('risk')},
+         (SELECT verdict FROM company_verdicts WHERE company_id = c.id),
          c.fundamentals_updated_at, q.as_of, agg.coverage,
          px.avg_volume, px.perf1m, px.perf3m, px.perf6m, px.perf12m, px.dist_high, datetime('now')
          FROM companies c
