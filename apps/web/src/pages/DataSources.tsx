@@ -99,7 +99,7 @@ export default function DataSources() {
                     <td className="num">{j.id}</td>
                     <td>{JOB_PL[j.kind] ?? j.kind}</td>
                     <td><Badge tone={j.status === 'done' ? 'pos' : j.status === 'failed' ? 'neg' : 'warn'}>{STATUS_PL[j.status] ?? j.status}</Badge></td>
-                    <td className="r num">{j.processed}{j.total ? ` / ${j.total}` : ''}{j.failed ? ` (błędy: ${j.failed})` : ''}</td>
+                    <td className="r num">{j.total ? Math.min(j.processed, j.total) : j.processed}{j.total ? ` / ${j.total}` : ''}{j.failed ? ` (błędy: ${j.failed})` : ''}</td>
                     <td className="num text-faint">{j.updated_at.slice(0, 16)}</td>
                   </tr>
                 ))}
