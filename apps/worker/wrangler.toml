@@ -46,9 +46,9 @@ max_batch_size = 10
 [triggers]
 crons = [
   "15 6 * * *",          # codzienne odświeżanie fundamentów
-  "0 7 * * 0",           # cotygodniowy import listy spółek
-  "*/30 14-21 * * 1-5",  # notowania obserwowanych spółek w godzinach sesji w USA
-  "30 22 * * 1-5"        # notowania na koniec dnia + sprawdzanie alertów
+  "0 7 * * SUN",           # cotygodniowy import listy spółek
+  "*/30 14-21 * * MON-FRI",  # notowania obserwowanych spółek w godzinach sesji w USA
+  "30 22 * * MON-FRI"        # notowania na koniec dnia + sprawdzanie alertów
 ]
 
 [[ratelimits]]
