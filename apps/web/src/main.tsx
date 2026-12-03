@@ -6,7 +6,7 @@ import './index.css';
 import { api, ApiError } from './lib/api';
 import { Layout } from './components/Layout';
 import { Loading } from './components/ui';
-import { Login, NotFound } from './pages/Misc';
+import { Compare, Login, NotFound, Settings } from './pages/Misc';
 
 const Overview = lazy(() => import('./pages/Overview'));
 const Screener = lazy(() => import('./pages/Screener'));
@@ -20,8 +20,6 @@ const ThemesList = lazy(() => import('./pages/Themes').then((m) => ({ default: m
 const ThemeDetail = lazy(() => import('./pages/Themes').then((m) => ({ default: m.ThemeDetail })));
 const ResearchList = lazy(() => import('./pages/Research').then((m) => ({ default: m.ResearchList })));
 const ReportView = lazy(() => import('./pages/Research').then((m) => ({ default: m.ReportView })));
-const Settings = lazy(() => import('./pages/Misc').then((m) => ({ default: m.Settings })));
-const Compare = lazy(() => import('./pages/Misc').then((m) => ({ default: m.Compare })));
 
 const qc = new QueryClient({
   defaultOptions: {
