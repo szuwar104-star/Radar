@@ -15,7 +15,8 @@
     "typecheck": "npm run typecheck -w packages/core && npm run typecheck -w apps/worker && npm run typecheck -w apps/web",
     "test": "npm run test -w packages/core && npm run test -w apps/worker && npm run test -w apps/web",
     "db:migrate:local": "npm run db:migrate:local -w apps/worker",
-    "deploy": "npm run build && npm run deploy -w apps/worker"
+    "deploy": "npm run build && npm run deploy -w apps/worker",
+    "cf:deploy": "npm run deploy -w apps/worker && npm run db:migrate:remote -w apps/worker"
   },
   "engines": {
     "node": ">=20"

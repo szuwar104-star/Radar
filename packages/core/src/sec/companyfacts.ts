@@ -201,8 +201,17 @@ export function normalizeCompanyFacts(data: SecCompanyFacts, provider = 'sec'): 
 
   const conceptsUsed: Record<string, string> = {};
 
-  /** Resolve the first candidate concept that has facts. Duration or instant. */
-  const load = (name: string, spec: FieldSpec, instant: boolean): Resolved | null => {
+  /**
+   * Resolve a field by merging its candidate concepts per period. Companies switch
+   * concepts over time (e.g. SalesRevenueNet -> RevenueFromContract... in 2018, or
+   * back to Revenues), so taking only the first concept with any facts leaves newer
+   * periods empty. For each period the highest-priority concept that reported it
+   * wins; with `largest`, the largest value wins instead (used for revenue, where a
+   * candidate can be a single revenue line rather than the total).
+   */
+  const load = (name: string, spec: FieldSpec, instant: boolean, largest = false): Resolved | null => {
+    let merged: Resolved | null = null;
+    const used: string[] = [];
     for (const c of spec.concepts[taxonomy]) {
       const node = tx[c];
       if (!node) continue;
@@ -210,15 +219,29 @@ export function normalizeCompanyFacts(data: SecCompanyFacts, provider = 'sec'): 
       if (!facts || facts.length === 0) continue;
       const r = resolve(facts, instant);
       if (r.byKey.size === 0) continue;
-      conceptsUsed[name] = `${taxonomy}:${c}`;
-      return r;
+      if (!merged) {
+        merged = { byKey: new Map(r.byKey), firstSeen: new Map(r.firstSeen) };
+        used.push(c);
+        continue;
+      }
+      let contributed = false;
+      for (const [k, v] of r.byKey) {
+        const cur = merged.byKey.get(k);
+        if (!cur || (largest && v.val > cur.val)) {
+          merged.byKey.set(k, v);
+          if (!merged.firstSeen.has(k)) merged.firstSeen.set(k, r.firstSeen.get(k)!);
+          contributed = true;
+        }
+      }
+      if (contributed) used.push(c);
     }
-    return null;
+    if (merged) conceptsUsed[name] = used.map((c) => `${taxonomy}:${c}`).join(' + ');
+    return merged;
   };
 
   // ---- 1. Build the fiscal calendar from anchor concepts
   const anchors = [INCOME.revenue, INCOME.netIncome, CASH.operatingCashFlow]
-    .map((s, i) => load(`_anchor${i}`, s, false))
+    .map((s, i) => load(`_anchor${i}`, s, false, i === 0))
     .filter((x): x is Resolved => x !== null);
   for (const k of Object.keys(conceptsUsed)) if (k.startsWith('_anchor')) delete conceptsUsed[k];
   if (anchors.length === 0) {
@@ -232,7 +255,10 @@ export function normalizeCompanyFacts(data: SecCompanyFacts, provider = 'sec'): 
       const [start, end] = key.split('|') as [string, string];
       const d = days(start, end);
       durations.push({ start, end });
-      if (d >= 350 && d <= 380) fyRanges.set(end, { start, end });
+      // A ~12-month duration is a fiscal year only if an annual report introduced it;
+      // some 10-Qs disclose trailing-twelve-month figures (e.g. Amazon's FCF table).
+      const form = a.firstSeen.get(key)?.form ?? '';
+      if (d >= 350 && d <= 380 && /^(10-K|10-KT|20-F|40-F)/.test(form)) fyRanges.set(end, { start, end });
     }
   }
   // Fiscal-year starts: each FY start, plus the day after each FY end (in-progress year).
@@ -297,7 +323,7 @@ export function normalizeCompanyFacts(data: SecCompanyFacts, provider = 'sec'): 
     return { val: ytdNow.val - ytdPrev.val, derived: true, restated: ytdNow.restated || ytdPrev.restated, accn: ytdNow.accn };
   };
 
-  const incomeR = Object.fromEntries(Object.entries(INCOME).map(([k, s]) => [k, load(`income.${k}`, s, false)])) as Record<keyof IncomeStatement, Resolved | null>;
+  const incomeR = Object.fromEntries(Object.entries(INCOME).map(([k, s]) => [k, load(`income.${k}`, s, false, k === 'revenue')])) as Record<keyof IncomeStatement, Resolved | null>;
   const cashR = Object.fromEntries(Object.entries(CASH).map(([k, s]) => [k, load(`cashFlow.${k}`, s, false)])) as Record<keyof CashFlowStatement, Resolved | null>;
   const balR = Object.fromEntries(Object.entries(BAL).map(([k, s]) => [k, load(`balance.${k}`, s, true)])) as Record<keyof typeof BAL, Resolved | null>;
   const debtR = Object.fromEntries(Object.entries(DEBT).map(([k, s]) => [k, load(`debt.${k}`, s, true)])) as Record<keyof typeof DEBT, Resolved | null>;

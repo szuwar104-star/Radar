@@ -77,3 +77,40 @@ describe('normalizeCompanyFacts (synthetic fixture)', () => {
     expect(r.warnings[0]).toMatch(/Nie znaleziono/);
   });
 });
+
+describe('normalizeCompanyFacts (edge cases seen in live SEC data)', () => {
+  const M = 1e6;
+  const REV = 'RevenueFromContractWithCustomerExcludingAssessedTax';
+
+  it('fills periods from a fallback concept when the company switched concepts', () => {
+    const data = buildSyntheticCompanyFacts();
+    const g = data.facts['us-gaap']!;
+    const facts = g[REV]!.units['USD']!;
+    // Move everything ending in 2023 to `Revenues`, as if the filer switched concept that year.
+    g['Revenues'] = { units: { USD: facts.filter((f) => f.end.startsWith('2023')) } };
+    g[REV]!.units['USD'] = facts.filter((f) => !f.end.startsWith('2023'));
+    const res = normalizeCompanyFacts(data);
+    const fy23 = res.periods.find((p) => p.periodType === 'FY' && p.periodEnd === '2023-12-31')!;
+    expect(fy23.income.revenue).not.toBeNull();
+    expect(res.conceptsUsed['income.revenue']).toBe(`us-gaap:${REV} + us-gaap:Revenues`);
+  });
+
+  it('takes the larger revenue when a candidate concept is only one revenue line', () => {
+    const data = buildSyntheticCompanyFacts();
+    const g = data.facts['us-gaap']!;
+    g['Revenues'] = { units: { USD: g[REV]!.units['USD']!.map((f) => ({ ...f, val: f.val + 5 * M })) } };
+    const res = normalizeCompanyFacts(data);
+    const base = normalizeCompanyFacts(buildSyntheticCompanyFacts());
+    const end = '2023-12-31';
+    const pick = (r: typeof res) => r.periods.find((p) => p.periodType === 'FY' && p.periodEnd === end)!.income.revenue!;
+    expect(pick(res)).toBe(pick(base) + 5 * M);
+  });
+
+  it('does not treat trailing-twelve-month figures in a 10-Q as a fiscal year', () => {
+    const data = buildSyntheticCompanyFacts();
+    const ni = data.facts['us-gaap']!['NetIncomeLoss']!.units['USD']!;
+    ni.push({ start: '2023-07-01', end: '2024-06-30', val: 1, accn: 'ttm', fy: 2024, fp: 'Q2', form: '10-Q', filed: '2024-08-01' });
+    const res = normalizeCompanyFacts(data);
+    expect(res.periods.filter((p) => p.periodType === 'FY').map((p) => p.periodEnd)).toEqual(['2022-12-31', '2023-12-31']);
+  });
+});
