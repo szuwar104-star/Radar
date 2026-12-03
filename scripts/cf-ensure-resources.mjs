@@ -1,7 +1,8 @@
-// Creates the Cloudflare resources the Worker binds to (queues, R2 bucket) if they
+// Creates the Cloudflare queues the Worker binds to if they
 // do not exist yet, so the first deploy from Cloudflare Workers Builds succeeds
 // without manual setup. Safe to run on every deploy: "already exists" is success.
 // The D1 database is not created here: its id must be in apps/worker/wrangler.toml.
+// R2 is optional and off by default (it needs R2 enabled with a payment method).
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -10,7 +11,6 @@ const workerDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'w
 const steps = [
   ['queues', 'create', 'equity-radar-jobs'],
   ['queues', 'create', 'equity-radar-dlq'],
-  ['r2', 'bucket', 'create', 'equity-radar-data'],
 ];
 
 for (const args of steps) {

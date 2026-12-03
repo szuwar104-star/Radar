@@ -9,6 +9,7 @@
  *  - Identical context → identical input hash → stored report is reused.
  *  - A monthly budget is enforced before any request is made.
  */
+import { getBlob, putBlob } from '../lib/blobs';
 import type { Env } from '../env';
 import { loadPeriods } from '../db/repo';
 import { computeCompany } from '../jobs/compute';
@@ -282,7 +283,7 @@ export async function requestReport(env: Env, companyId: number, force = false):
 
   const row = await env.DB.prepare(`INSERT INTO ai_research_reports (company_id, status, model, input_hash, language) VALUES (?1, 'queued', ?2, ?3, ?4) RETURNING id`).bind(companyId, model, hash, lang).first<{ id: number }>();
   const contextKey = `reports/${companyId}/${row!.id}/context.json`;
-  await env.BUCKET.put(contextKey, JSON.stringify(ctx), { httpMetadata: { contentType: 'application/json' } });
+  await putBlob(env, contextKey, JSON.stringify(ctx));
   await env.DB.prepare(`UPDATE ai_research_reports SET context_r2_key = ?2 WHERE id = ?1`).bind(row!.id, contextKey).run();
   await env.JOBS.send({ type: 'report.generate', reportId: row!.id });
   return { reportId: row!.id, reused: false, status: 'queued' };
@@ -294,9 +295,9 @@ export async function generateReport(env: Env, reportId: number): Promise<void> 
   if (!r || r.status === 'done' || r.status === 'cancelled') return;
   await db.prepare(`UPDATE ai_research_reports SET status = 'running' WHERE id = ?1`).bind(reportId).run();
   try {
-    const obj = await env.BUCKET.get(r.context_r2_key);
-    if (!obj) throw new Error('brak kontekstu w R2');
-    const ctx = JSON.parse(await obj.text()) as ResearchContext;
+    const stored = await getBlob(env, r.context_r2_key);
+    if (!stored) throw new Error('brak zapisanego kontekstu raportu');
+    const ctx = JSON.parse(stored) as ResearchContext;
     const maxOut = Number((await setting(env, 'ai.max_output_tokens')) ?? '8000');
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -318,11 +319,11 @@ export async function generateReport(env: Env, reportId: number): Promise<void> 
     try {
       parsed = parseReport(text, ctx.sources);
     } catch (e) {
-      await env.BUCKET.put(`reports/${r.company_id}/${reportId}/raw.txt`, text);
+      await putBlob(env, `reports/${r.company_id}/${reportId}/raw.txt`, text, 'text/plain');
       throw new Error(`Nie udało się odczytać odpowiedzi modelu (${String(e)}); stop_reason=${body.stop_reason}`);
     }
     const reportKey = `reports/${r.company_id}/${reportId}/report.json`;
-    await env.BUCKET.put(reportKey, JSON.stringify({ ...parsed, sources: ctx.sources, model: r.model, generatedAt: new Date().toISOString() }), { httpMetadata: { contentType: 'application/json' } });
+    await putBlob(env, reportKey, JSON.stringify({ ...parsed, sources: ctx.sources, model: r.model, generatedAt: new Date().toISOString() }));
     const conclusion = parsed.sections.find((s) => s.id === 'conclusion')?.markdown ?? null;
     const stmts = [
       db.prepare(`UPDATE ai_research_reports SET status = 'done', report_r2_key = ?2, summary = ?3, conclusion = ?4, input_tokens = ?5, output_tokens = ?6, cost_usd = ?7, completed_at = datetime('now') WHERE id = ?1`)

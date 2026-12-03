@@ -321,3 +321,15 @@ describe('provider adapters (mocked HTTP)', () => {
 beforeEach(() => {
   vi.useRealTimers();
 });
+
+describe('document storage without R2', () => {
+  it('stores and reads documents in D1 when no bucket is bound', async () => {
+    const { putBlob, getBlob } = await import('../src/lib/blobs');
+    const env = makeEnv({ BUCKET: undefined });
+    await putBlob(env, 'reports/1/1/report.json', '{"a":1}');
+    expect(await getBlob(env, 'reports/1/1/report.json')).toBe('{"a":1}');
+    await putBlob(env, 'reports/1/1/report.json', '{"a":2}');
+    expect(await getBlob(env, 'reports/1/1/report.json')).toBe('{"a":2}');
+    expect(await getBlob(env, 'missing')).toBeNull();
+  });
+});

@@ -1,3 +1,4 @@
+import { getBlob } from '../lib/blobs';
 import { Hono } from 'hono';
 import { buildScenarios, DcfInputError, METRIC_KEYS, runDcf, SCREENER_FIELDS, ScreenerValidationError, validateQuery, type DcfAssumptions } from '@equity-radar/core';
 import type { AppVariables, Env } from '../env';
@@ -424,8 +425,8 @@ api.post('/research', async (c) => {
 api.get('/research/:id', async (c) => {
   const r = await c.env.DB.prepare(`SELECT * FROM ai_research_reports WHERE id = ?1`).bind(intParam(c.req.param('id'))).first<{ report_r2_key: string | null }>();
   if (!r) throw new HttpError(404, 'Nie znaleziono raportu');
-  const obj = r.report_r2_key ? await c.env.BUCKET.get(r.report_r2_key) : null;
-  return c.json({ meta: r, report: obj ? JSON.parse(await obj.text()) : null });
+  const stored = r.report_r2_key ? await getBlob(c.env, r.report_r2_key) : null;
+  return c.json({ meta: r, report: stored ? JSON.parse(stored) : null });
 });
 
 // ------------------------------------------------------------------ settings & admin

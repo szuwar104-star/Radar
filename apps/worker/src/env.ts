@@ -2,7 +2,8 @@ import type { JobMessage } from './jobs/messages';
 
 export interface Env {
   DB: D1Database;
-  BUCKET: R2Bucket;
+  /** Optional: without R2, AI report documents are stored in D1 and raw SEC files are not archived. */
+  BUCKET?: R2Bucket;
   JOBS: Queue<JobMessage>;
   ASSETS?: Fetcher;
   RATE_LIMITER?: RateLimit;

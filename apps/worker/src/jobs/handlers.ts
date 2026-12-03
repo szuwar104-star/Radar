@@ -50,7 +50,8 @@ export async function handleMessage(env: Env, msg: JobMessage): Promise<void> {
         const parsed = parseSubmissions(subs);
         const fin = await sec.getFinancials(msg.cik);
         const rawKey = `raw/sec/companyfacts/${msg.cik}/${new Date().toISOString().slice(0, 10)}.json`;
-        await env.BUCKET.put(rawKey, JSON.stringify(fin.raw), { httpMetadata: { contentType: 'application/json' } });
+        // Raw archive only with R2: companyfacts files (0.5–5 MB) exceed D1's row limit.
+        if (env.BUCKET) await env.BUCKET.put(rawKey, JSON.stringify(fin.raw), { httpMetadata: { contentType: 'application/json' } });
         await savePeriods(env.DB, msg.companyId, 'sec', fin.periods, fin.conceptsUsed);
         const filingStmts = parsed.filings.slice(0, 100).map((f) =>
           env.DB.prepare(

@@ -23,9 +23,11 @@ database_name = "equity-radar"
 database_id = "a7c06b6f-4563-414f-9392-acffc010cc3a"
 migrations_dir = "migrations"
 
-[[r2_buckets]]
-binding = "BUCKET"
-bucket_name = "equity-radar-data"
+# R2 jest opcjonalne (wymaga włączenia R2 z kartą płatniczą w Cloudflare). Bez niego raporty AI
+# są zapisywane w D1, a surowe pliki SEC nie są archiwizowane. Aby włączyć, odkomentuj:
+# [[r2_buckets]]
+# binding = "BUCKET"
+# bucket_name = "equity-radar-data"
 
 [[queues.producers]]
 binding = "JOBS"
