@@ -1,0 +1,23 @@
+{
+  "name": "equity-radar",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Global stock discovery and AI equity research platform",
+  "workspaces": [
+    "packages/core",
+    "apps/worker",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev:worker": "npm run dev -w apps/worker",
+    "dev:web": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/web",
+    "typecheck": "npm run typecheck -w packages/core && npm run typecheck -w apps/worker && npm run typecheck -w apps/web",
+    "test": "npm run test -w packages/core && npm run test -w apps/worker && npm run test -w apps/web",
+    "db:migrate:local": "npm run db:migrate:local -w apps/worker",
+    "deploy": "npm run build && npm run deploy -w apps/worker"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

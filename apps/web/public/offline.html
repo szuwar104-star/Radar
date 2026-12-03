@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Equity Radar — offline</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0d0f12; color: #e6e8eb; font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; }
+      .box { max-width: 320px; padding: 20px; border: 1px solid #252a31; border-radius: 4px; background: #14171b; }
+      b { color: #f0a020; }
+      button { margin-top: 12px; background: #1a1e23; color: #e6e8eb; border: 1px solid #343b44; border-radius: 3px; padding: 5px 10px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <b>EQUITY RADAR</b>
+      <p>You are offline. Market and research data are never cached on this device, so nothing can be shown until the connection returns.</p>
+      <button onclick="location.reload()">Retry</button>
+    </div>
+  </body>
+</html>

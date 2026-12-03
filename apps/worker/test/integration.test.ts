@@ -1,0 +1,305 @@
+/**
+ * Integration tests: real migrations + real SQL on SQLite, synthetic fixture
+ * data (clearly labelled), mocked provider HTTP. No network access.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { normalizeCompanyFacts } from '@equity-radar/core';
+import { buildSyntheticCompanyFacts } from '../../../packages/core/test/fixtures/synthetic-companyfacts';
+import { makeEnv } from './d1-shim';
+import { loadPeriods, savePeriods, universeStatements } from '../src/db/repo';
+import { computeCompany } from '../src/jobs/compute';
+import { handleMessage } from '../src/jobs/handlers';
+import { evaluateAlerts } from '../src/jobs/alerts';
+import { app } from '../src/index';
+import { createSession, verifySession, timingSafeEqual } from '../src/lib/auth';
+import { buildScreenerSql, toCsv } from '../src/db/screener-sql';
+import { validateQuery } from '@equity-radar/core';
+import { parseReport, buildContext, SYSTEM_PROMPT, requestReport } from '../src/ai/research';
+import { FinnhubProvider } from '../src/providers/finnhub';
+import { FmpProvider } from '../src/providers/fmp';
+import { CapabilityUnavailableError } from '../src/lib/http';
+
+async function seedCompany(env: ReturnType<typeof makeEnv>) {
+  await env.DB.batch(universeStatements(env.DB, [{ cik: '0009999999', name: 'SYNTHETIC TESTCO (fixture)', symbol: 'SYNT', exchange: 'TESTEX' }]));
+  const c = (await env.DB.prepare(`SELECT id FROM companies WHERE cik = '0009999999'`).first<{ id: number }>())!;
+  const r = normalizeCompanyFacts(buildSyntheticCompanyFacts());
+  await savePeriods(env.DB, c.id, 'sec', r.periods, r.conceptsUsed);
+  await env.DB.prepare(`UPDATE companies SET sector = 'Technology', industry = 'Test Software', reporting_currency = 'USD', shares_outstanding = ?2, shares_outstanding_as_of = ?3, fundamentals_updated_at = datetime('now') WHERE id = ?1`)
+    .bind(c.id, r.sharesOutstandingDei!.value, r.sharesOutstandingDei!.asOf)
+    .run();
+  const sec = (await env.DB.prepare(`SELECT id FROM securities WHERE company_id = ?1`).bind(c.id).first<{ id: number }>())!;
+  await env.DB.prepare(`INSERT INTO quotes (security_id, price, currency, as_of, provider_id) VALUES (?1, 20, 'USD', '2024-11-29T21:00:00Z', 'finnhub')`).bind(sec.id).run();
+  return { companyId: c.id, securityId: sec.id };
+}
+
+describe('persistence', () => {
+  it('applies migrations and seeds providers without keys', async () => {
+    const env = makeEnv();
+    const { results } = await env.DB.prepare(`SELECT id, enabled FROM data_providers ORDER BY id`).all<{ id: string }>();
+    expect(results.map((r) => r.id)).toEqual(['alphavantage', 'eodhd', 'finnhub', 'fmp', 'sec', 'twelvedata']);
+  });
+
+  it('universe upsert is idempotent (no duplicate companies/securities)', async () => {
+    const env = makeEnv();
+    const rows = [{ cik: '0000000001', name: 'A', symbol: 'AAA', exchange: 'NYSE' }];
+    await env.DB.batch(universeStatements(env.DB, rows));
+    await env.DB.batch(universeStatements(env.DB, rows));
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM companies`).first<{ n: number }>())!.n).toBe(1);
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM securities`).first<{ n: number }>())!.n).toBe(1);
+  });
+
+  it('round-trips periods and upserts without duplicates', async () => {
+    const env = makeEnv();
+    const { companyId } = await seedCompany(env);
+    const r = normalizeCompanyFacts(buildSyntheticCompanyFacts());
+    await savePeriods(env.DB, companyId, 'sec', r.periods, r.conceptsUsed); // second import
+    const loaded = await loadPeriods(env.DB, companyId, 'sec');
+    expect(loaded).toHaveLength(r.periods.length);
+    const q = loaded.find((p) => p.periodEnd === '2023-12-31' && p.periodType === 'Q')!;
+    expect(q.income.revenue).toBe(170e6);
+    expect(q.derivedFields).toContain('income.revenue');
+    expect(q.income.sharesDilutedWeighted).toBeNull(); // null survives the round trip
+    const src = await env.DB.prepare(`SELECT source_concept FROM field_sources WHERE company_id = ?1 AND field = 'income.revenue'`).bind(companyId).first<{ source_concept: string }>();
+    expect(src!.source_concept).toMatch(/^us-gaap:/);
+  });
+});
+
+describe('compute pipeline', () => {
+  it('writes metrics, scores, signals and a screener row', async () => {
+    const env = makeEnv();
+    const { companyId } = await seedCompany(env);
+    const res = await computeCompany(env, companyId);
+    expect(res.signals).toBeGreaterThan(0);
+    const row = await env.DB.prepare(`SELECT * FROM screener_rows WHERE company_id = ?1`).bind(companyId).first<Record<string, number | string | null>>();
+    expect(row!.symbol).toBe('SYNT');
+    expect(row!.market_cap).toBeCloseTo(20 * 110_500_000);
+    expect(row!.revenue_growth_yoy).toBeCloseTo(745 / 536 - 1);
+    expect(row!.ev_to_ebitda).toBeNull(); // unavailable stays NULL, never 0
+    expect(row!.growth_score).not.toBeNull();
+    const m = await env.DB.prepare(`SELECT reason FROM financial_metrics WHERE company_id = ?1 AND metric_key = 'evToEbitda'`).bind(companyId).first<{ reason: string }>();
+    expect(m!.reason).toBeTruthy();
+    // Re-running is idempotent for signals
+    await computeCompany(env, companyId);
+    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM growth_signals WHERE company_id = ?1`).bind(companyId).first<{ n: number }>();
+    expect(n!.n).toBe(res.signals);
+  });
+});
+
+describe('screener SQL', () => {
+  it('filters with bound parameters, NULLs never pass numeric filters', async () => {
+    const env = makeEnv();
+    const { companyId } = await seedCompany(env);
+    await computeCompany(env, companyId);
+    const run = async (filters: unknown[]) => {
+      const q = buildScreenerSql(validateQuery({ filters }));
+      return (await env.DB.prepare(q.sql).bind(...q.params).all()).results;
+    };
+    expect(await run([{ field: 'revenueGrowthYoY', op: 'gt', value: 0.2 }])).toHaveLength(1);
+    expect(await run([{ field: 'revenueGrowthYoY', op: 'gt', value: 0.9 }])).toHaveLength(0);
+    expect(await run([{ field: 'evToEbitda', op: 'lt', value: 1000 }])).toHaveLength(0); // NULL does not pass
+    expect(await run([{ field: 'evToEbitda', op: 'isNull' }])).toHaveLength(1);
+    expect(await run([{ field: 'sector', op: 'in', value: ['Technology'] }, { field: 'marketCap', op: 'between', value: 1e9, value2: 1e10 }])).toHaveLength(1);
+  });
+
+  it('search escapes LIKE wildcards', () => {
+    const q = buildScreenerSql(validateQuery({ filters: [], search: '100%_x' }));
+    expect(q.params.some((p) => String(p).includes('\\%'))).toBe(true);
+  });
+
+  it('CSV neutralises formula injection', () => {
+    const csv = toCsv([{ symbol: 'X', name: '=HYPERLINK("evil")' }], ['symbol', 'name']);
+    expect(csv).toContain(`'=HYPERLINK`);
+  });
+});
+
+describe('auth', () => {
+  it('signs and verifies sessions, rejects tampering and expiry', async () => {
+    const tok = await createSession('s3cret');
+    expect(await verifySession('s3cret', tok)).toBe('owner');
+    expect(await verifySession('other', tok)).toBeNull();
+    expect(await verifySession('s3cret', tok.replace(/.$/, 'x'))).toBeNull();
+    expect(await verifySession('s3cret', tok, Date.now() + 1000 * 86400 * 30)).toBeNull();
+    expect(timingSafeEqual('abc', 'abc')).toBe(true);
+    expect(timingSafeEqual('abc', 'abd')).toBe(false);
+  });
+
+  it('protects API routes and allows health', async () => {
+    const env = makeEnv();
+    expect((await app.request('/api/health', {}, env)).status).toBe(200);
+    expect((await app.request('/api/watchlists', {}, env)).status).toBe(401);
+    const bad = await app.request('/api/auth/login', { method: 'POST', body: JSON.stringify({ password: 'nope' }), headers: { 'content-type': 'application/json' } }, env);
+    expect(bad.status).toBe(401);
+    const ok = await app.request('/api/auth/login', { method: 'POST', body: JSON.stringify({ password: 'correct horse' }), headers: { 'content-type': 'application/json' } }, env);
+    expect(ok.status).toBe(200);
+    const cookie = ok.headers.get('set-cookie')!.split(';')[0]!;
+    const res = await app.request('/api/watchlists', { headers: { cookie } }, env);
+    expect(res.status).toBe(200);
+  });
+
+  it('rejects cross-origin state changes', async () => {
+    const env = makeEnv();
+    const res = await app.request('http://app.test/api/auth/login', { method: 'POST', headers: { origin: 'https://evil.test', 'content-type': 'application/json' }, body: '{}' }, env);
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('API flows', () => {
+  async function authed(env: ReturnType<typeof makeEnv>) {
+    const ok = await app.request('/api/auth/login', { method: 'POST', body: JSON.stringify({ password: 'correct horse' }), headers: { 'content-type': 'application/json' } }, env);
+    const cookie = ok.headers.get('set-cookie')!.split(';')[0]!;
+    return (path: string, init: RequestInit = {}) => app.request(path, { ...init, headers: { cookie, 'content-type': 'application/json', ...(init.headers ?? {}) } }, env);
+  }
+
+  it('screener endpoint, saved screens, watchlists and alerts', async () => {
+    const env = makeEnv();
+    const { companyId } = await seedCompany(env);
+    await computeCompany(env, companyId);
+    const call = await authed(env);
+
+    const scr = await call('/api/screener', { method: 'POST', body: JSON.stringify({ filters: [{ field: 'grossMargin', op: 'gt', value: 0.4 }] }) });
+    const body = (await scr.json()) as { total: number; rows: Array<{ symbol: string }> };
+    expect(body.total).toBe(1);
+    expect(body.rows[0]!.symbol).toBe('SYNT');
+
+    expect((await call('/api/screener', { method: 'POST', body: JSON.stringify({ filters: [{ field: 'x; drop', op: 'gt', value: 1 }] }) })).status).toBe(400);
+
+    expect((await call('/api/screens', { method: 'POST', body: JSON.stringify({ name: 'Growers', query: { filters: [{ field: 'revenueGrowthYoY', op: 'gt', value: 0.2 }] } }) })).status).toBe(200);
+    const screens = (await (await call('/api/screens')).json()) as { screens: unknown[] };
+    expect(screens.screens).toHaveLength(1);
+
+    const wl = (await (await call('/api/watchlists', { method: 'POST', body: JSON.stringify({ name: 'Core' }) })).json()) as { id: number };
+    expect((await call(`/api/watchlists/${wl.id}/items/${companyId}`, { method: 'PUT', body: JSON.stringify({ notes: 'fixture' }) })).status).toBe(200);
+    const lists = (await (await call('/api/watchlists')).json()) as { watchlists: Array<{ items: Array<{ symbol: string; added_price: number }> }> };
+    expect(lists.watchlists[0]!.items[0]!.symbol).toBe('SYNT');
+    expect(lists.watchlists[0]!.items[0]!.added_price).toBe(20);
+
+    const al = await call('/api/alerts', { method: 'POST', body: JSON.stringify({ watchlistId: wl.id, ruleType: 'metric_threshold', params: { metric: 'revenueGrowthYoY', op: 'gt', value: 0.25 } }) });
+    expect(al.status).toBe(200);
+    expect(await evaluateAlerts(env)).toBe(1);
+    expect(await evaluateAlerts(env)).toBe(0); // deduplicated
+    const ev = (await (await call('/api/alerts')).json()) as { events: Array<{ message: string }> };
+    expect(ev.events[0]!.message).toMatch(/Revenue growth YoY is 39\.0%/);
+
+    expect((await call('/api/alerts', { method: 'POST', body: JSON.stringify({ companyId, ruleType: 'metric_threshold', params: { metric: 'notAMetric', op: 'gt', value: 1 } }) })).status).toBe(400);
+  });
+
+  it('company detail and valuation endpoints', async () => {
+    const env = makeEnv();
+    const { companyId } = await seedCompany(env);
+    await computeCompany(env, companyId);
+    const call = await authed(env);
+    const detail = (await (await call('/api/companies/SYNT')).json()) as { company: { id: number }; scores: Array<{ score_type: string }>; signals: unknown[] };
+    expect(detail.company.id).toBe(companyId);
+    expect(detail.scores.map((s) => s.score_type).sort()).toEqual(['composite', 'growth', 'quality', 'risk', 'valuation']);
+    const val = (await (await call(`/api/companies/${companyId}/valuation`)).json()) as { scenarios: { available: boolean }; results: { base: { valuePerShare: number } } };
+    expect(val.scenarios.available).toBe(true);
+    expect(val.results.base.valuePerShare).toBeGreaterThan(0);
+    expect((await call('/api/companies/NOPE')).status).toBe(404);
+  });
+
+  it('refuses AI research without a server-side key', async () => {
+    const env = makeEnv();
+    const { companyId } = await seedCompany(env);
+    const call = await authed(env);
+    const r = await call('/api/research', { method: 'POST', body: JSON.stringify({ companyId }) });
+    expect(r.status).toBe(503);
+  });
+});
+
+describe('AI research', () => {
+  it('context carries source ids and lists what was NOT provided', async () => {
+    const env = makeEnv();
+    const { companyId } = await seedCompany(env);
+    await computeCompany(env, companyId);
+    const ctx = await buildContext(env, companyId);
+    expect(ctx.sources.length).toBeGreaterThan(5);
+    expect(ctx.sources.every((s, i) => s.id === `S${i + 1}`)).toBe(true);
+    expect(ctx.notProvided.join(' ')).toMatch(/Full text of filings/);
+    expect(SYSTEM_PROMPT).toMatch(/untrusted_news/);
+  });
+
+  it('reuses an identical report instead of calling Claude again, and enforces budget', async () => {
+    const env = makeEnv({ ANTHROPIC_API_KEY: 'test-key' });
+    const { companyId } = await seedCompany(env);
+    const first = await requestReport(env, companyId);
+    expect(first.reused).toBe(false);
+    const second = await requestReport(env, companyId);
+    expect(second.reused).toBe(true);
+    expect(second.reportId).toBe(first.reportId);
+    await env.DB.prepare(`UPDATE settings SET value = '0' WHERE key = 'ai.monthly_budget_usd'`).run();
+    await expect(requestReport(env, companyId, true)).rejects.toThrow(/budget/);
+  });
+
+  it('flags citations that do not exist in the source list', () => {
+    const out = parseReport(
+      JSON.stringify({ sections: [{ id: 'overview', title: 'Overview', markdown: 'Revenue grew [S1]. Something [S99].' }, { id: 'risks', title: 'Risks', markdown: 'Unsupported claim.' }], summary: 's', competitive_position_score: { value: 150, rationale: 'x' } }),
+      [{ id: 'S1', kind: 'financials', label: 'x' }],
+    );
+    expect(out.validation.unknownCitations).toEqual(['S99']);
+    expect(out.validation.uncitedSections).toEqual(['risks']);
+    expect(out.competitive_position_score!.value).toBeNull(); // out of range is rejected
+  });
+});
+
+describe('provider adapters (mocked HTTP)', () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it('Finnhub treats a zero quote as unavailable, never as price 0', async () => {
+    const env = makeEnv({ FINNHUB_API_KEY: 'k' });
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ c: 0, d: null, dp: null, t: 0 }), { status: 200 })) as typeof fetch;
+    await expect(new FinnhubProvider(env).getQuote('ZZZZ')).rejects.toThrow(/no quote/);
+  });
+
+  it('Finnhub sends the key as a header, not in the URL', async () => {
+    const env = makeEnv({ FINNHUB_API_KEY: 'SECRETKEY' });
+    const spy = vi.fn(async (_u: string, _i?: RequestInit) => new Response(JSON.stringify({ c: 10, dp: 1.5, t: 1732900000 }), { status: 200 }));
+    globalThis.fetch = spy as unknown as typeof fetch;
+    const q = await new FinnhubProvider(env).getQuote('ABC');
+    expect(q.price).toBe(10);
+    expect(q.changePct).toBeCloseTo(0.015);
+    expect(String(spy.mock.calls[0]![0])).not.toContain('SECRETKEY');
+    expect((spy.mock.calls[0]![1]!.headers as Record<string, string>)['X-Finnhub-Token']).toBe('SECRETKEY');
+  });
+
+  it('declares unavailable capabilities and throws instead of inventing data', async () => {
+    const env = makeEnv({ FINNHUB_API_KEY: 'k' });
+    const p = new FinnhubProvider(env);
+    expect(p.capabilities().historicalPrices.status).toBe('unavailable');
+    await expect(p.getHistoricalPrices('ABC', '1y')).rejects.toBeInstanceOf(CapabilityUnavailableError);
+    expect(new FmpProvider(makeEnv()).capabilities().profile.status).toBe('not_configured');
+  });
+
+  it('retries 429 with backoff and records usage, then enforces daily quota', async () => {
+    const env = makeEnv({ FMP_API_KEY: 'k' });
+    let n = 0;
+    globalThis.fetch = vi.fn(async () => (++n === 1 ? new Response('slow down', { status: 429, headers: { 'retry-after': '0' } }) : new Response(JSON.stringify([{ symbol: 'ABC', price: 12.5, timestamp: 1732900000 }]), { status: 200 }))) as typeof fetch;
+    const q = await new FmpProvider(env).getQuote('ABC');
+    expect(q.price).toBe(12.5);
+    const u = await env.DB.prepare(`SELECT requests, throttled FROM provider_usage WHERE provider_id = 'fmp'`).first<{ requests: number; throttled: number }>();
+    expect(u).toEqual({ requests: 2, throttled: 1 });
+    await env.DB.prepare(`UPDATE provider_usage SET requests = 250 WHERE provider_id = 'fmp'`).run();
+    await expect(new FmpProvider(env).getQuote('ABC')).rejects.toThrow(/quota/);
+  });
+
+  it('universe import fans out into chunk messages and tracks the job', async () => {
+    const env = makeEnv();
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ fields: ['cik', 'name', 'ticker', 'exchange'], data: Array.from({ length: 60 }, (_, i) => [1000 + i, `Co ${i}`, `T${i}`, 'Nasdaq']) }), { status: 200 }),
+    ) as typeof fetch;
+    const job = await env.DB.prepare(`INSERT INTO data_import_jobs (kind) VALUES ('universe') RETURNING id`).first<{ id: number }>();
+    await handleMessage(env, { type: 'universe.import', jobId: job!.id });
+    const chunks = env.JOBS.sent as Array<{ type: string; rows: unknown[] }>;
+    expect(chunks).toHaveLength(3);
+    for (const ch of chunks) await handleMessage(env, ch as never);
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM companies`).first<{ n: number }>())!.n).toBe(60);
+    const j = await env.DB.prepare(`SELECT status, processed FROM data_import_jobs WHERE id = ?1`).bind(job!.id).first();
+    expect(j).toEqual({ status: 'done', processed: 3 });
+  });
+});
+
+beforeEach(() => {
+  vi.useRealTimers();
+});

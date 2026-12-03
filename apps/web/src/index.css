@@ -1,0 +1,161 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Neutral surfaces, one accent (signal amber), muted semantic
+ * colours for positive/negative. Dense, tabular, low ornament.
+ */
+@theme {
+  --font-sans: 'Inter var', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-pos: var(--pos);
+  --color-neg: var(--neg);
+  --color-warn: var(--warn);
+  --color-info: var(--info);
+
+  --radius-sm: 2px;
+  --radius: 3px;
+  --radius-md: 4px;
+  --text-2xs: 0.6875rem;
+}
+
+:root {
+  --bg: #f6f6f4;
+  --panel: #ffffff;
+  --panel-2: #f0f0ed;
+  --line: #e3e3df;
+  --line-strong: #cfcfca;
+  --fg: #17181a;
+  --muted: #5d6066;
+  --faint: #8d9096;
+  --accent: #b86e00;
+  --accent-fg: #ffffff;
+  --pos: #11803e;
+  --neg: #c22d2d;
+  --warn: #a15c00;
+  --info: #2f5fa8;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0d0f12;
+  --panel: #14171b;
+  --panel-2: #1a1e23;
+  --line: #252a31;
+  --line-strong: #343b44;
+  --fg: #e6e8eb;
+  --muted: #9aa1aa;
+  --faint: #6b727c;
+  --accent: #f0a020;
+  --accent-fg: #111111;
+  --pos: #3ccf7a;
+  --neg: #f0605a;
+  --warn: #e3a33b;
+  --info: #6fa1f0;
+  color-scheme: dark;
+}
+
+@layer base {
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+}
+
+@layer components {
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  letter-spacing: -0.01em;
+}
+
+table.dt {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+table.dt th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+table.dt td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+table.dt tbody tr:hover td {
+  background: var(--panel-2);
+}
+table.dt th.r,
+table.dt td.r {
+  text-align: right;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.scroll-thin::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 4px;
+}
+
+.prose-report h1,
+.prose-report h2,
+.prose-report h3 {
+  font-weight: 600;
+  margin: 0.8em 0 0.3em;
+}
+.prose-report p {
+  margin: 0.45em 0;
+}
+.prose-report ul {
+  list-style: disc;
+  padding-left: 1.2em;
+}
+}
