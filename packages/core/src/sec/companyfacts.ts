@@ -267,6 +267,16 @@ export function normalizeCompanyFacts(data: SecCompanyFacts, provider = 'sec'): 
     fyStarts.add(r.start);
     fyStarts.add(addDays(r.end, 1));
   }
+  // No annual report yet (new registrant, or a re-domiciled company under a new CIK):
+  // the year-to-date durations in its 10-Qs still start on the fiscal-year start.
+  const noAnnualReport = fyStarts.size === 0;
+  if (noAnnualReport) {
+    // 6- and 9-month year-to-date durations start on a fiscal-year start.
+    for (const d of durations) if (days(d.start, d.end) >= 170) fyStarts.add(d.start);
+    if (fyStarts.size > 0) {
+      warnings.push('Brak raportu rocznego w danych SEC; okresy kwartalne wyznaczono z danych narastających.');
+    }
+  }
   // Collapse starts that differ by a few days (52/53-week fiscal calendars).
   const startList: string[] = [];
   for (const s of [...fyStarts].sort()) {
@@ -281,7 +291,12 @@ export function normalizeCompanyFacts(data: SecCompanyFacts, provider = 'sec'): 
     for (const d of durations) {
       const len = days(d.start, d.end);
       if (near(d.start, s) && len >= 80 && len <= 380) ends.add(d.end);
-      else if (len >= 80 && len <= 100 && days(s, d.end) > 0 && days(s, d.end) <= 380) ends.add(d.end);
+      else if (len >= 80 && len <= 100 && days(s, d.end) > 0 && days(s, d.end) <= 380) {
+        ends.add(d.end);
+        // Without an annual report, the first 10-Q may be for Q2 or Q3: the day before
+        // a 3-month period starts is then also a quarter end.
+        if (noAnnualReport && days(s, d.start) > 30) ends.add(addDays(d.start, -1));
+      }
     }
     const sorted = [...ends].sort().filter((e, i, arr) => i === 0 || days(arr[i - 1]!, e) > 30);
     // keep at most 4 quarter ends and only those within one fiscal year from s
