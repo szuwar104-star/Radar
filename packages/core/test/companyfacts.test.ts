@@ -114,3 +114,19 @@ describe('normalizeCompanyFacts (edge cases seen in live SEC data)', () => {
     expect(res.periods.filter((p) => p.periodType === 'FY').map((p) => p.periodEnd)).toEqual(['2022-12-31', '2023-12-31']);
   });
 });
+
+describe('normalizeCompanyFacts (no annual report yet)', () => {
+  it('still builds quarters from 10-Q year-to-date data', () => {
+    const data = buildSyntheticCompanyFacts();
+    for (const tx of Object.values(data.facts))
+      for (const node of Object.values(tx))
+        for (const [u, arr] of Object.entries(node.units))
+          node.units[u] = arr.filter((f) => f.form === '10-Q' && f.end >= '2024-01-01' && (f.start ?? f.end) >= '2024-01-01');
+    const res = normalizeCompanyFacts(data);
+    expect(res.periods.filter((p) => p.periodType === 'FY')).toHaveLength(0);
+    const qs = res.periods.filter((p) => p.periodType === 'Q');
+    expect(qs.length).toBeGreaterThan(0);
+    expect(qs.every((p) => p.periodStart! >= '2024-01-01')).toBe(true);
+    expect(res.warnings.some((w) => w.includes('Brak raportu rocznego'))).toBe(true);
+  });
+});
