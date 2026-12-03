@@ -20,7 +20,7 @@ AI_MODEL = "claude-sonnet-5-5"
 [[d1_databases]]
 binding = "DB"
 database_name = "equity-radar"
-database_id = "00000000-0000-0000-0000-000000000000" # wstaw wynik polecenia `wrangler d1 create equity-radar`
+database_id = "a7c06b6f-4563-414f-9392-acffc010cc3a"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
