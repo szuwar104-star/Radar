@@ -321,3 +321,22 @@ describe('provider adapters (mocked HTTP)', () => {
 beforeEach(() => {
   vi.useRealTimers();
 });
+
+describe('cron configuration', () => {
+  it('handles every cron in wrangler.toml and uses no numeric weekdays', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join, dirname } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const toml = readFileSync(join(root, 'wrangler.toml'), 'utf8');
+    const block = toml.slice(toml.indexOf('crons = ['), toml.indexOf(']', toml.indexOf('crons = [')));
+    const crons = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+    const scheduler = readFileSync(join(root, 'src/jobs/scheduler.ts'), 'utf8');
+    expect(crons.length).toBeGreaterThan(0);
+    for (const c of crons) {
+      expect(scheduler).toContain(`'${c}'`);
+      // Cloudflare numbers weekdays 1–7 from Sunday, unlike standard cron; use names.
+      expect(c.split(' ')[4]).toMatch(/^(\*|[A-Z,-]+)$/);
+    }
+  });
+});

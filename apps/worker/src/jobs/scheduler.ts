@@ -4,15 +4,15 @@ import type { JobMessage } from './messages';
 /**
  * Cron schedule (see wrangler.toml). All times UTC.
  *   "15 6 * * *"        daily fundamentals refresh (oldest / highest-priority first)
- *   "0 7 * * 0"         weekly universe re-import (new listings, delistings)
- *   "*\/30 14-21 * * 1-5" quotes for watched companies during US market hours
- *   "30 22 * * 1-5"     end-of-day quotes for the broader universe + alert evaluation
+ *   "0 7 * * SUN"       weekly universe re-import (new listings, delistings)
+ *   "*\/30 14-21 * * MON-FRI" quotes for watched companies during US market hours
+ *   "30 22 * * MON-FRI" end-of-day quotes for the broader universe + alert evaluation
  */
 export async function runScheduled(env: Env, cron: string): Promise<void> {
   const setting = async (k: string, d: number) =>
     Number((await env.DB.prepare(`SELECT value FROM settings WHERE key = ?1`).bind(k).first<{ value: string }>())?.value ?? d);
 
-  if (cron === '0 7 * * 0') {
+  if (cron === '0 7 * * SUN') {
     await startUniverseImport(env);
     return;
   }
@@ -33,12 +33,12 @@ export async function runScheduled(env: Env, cron: string): Promise<void> {
     return;
   }
 
-  if (cron === '*/30 14-21 * * 1-5') {
+  if (cron === '*/30 14-21 * * MON-FRI') {
     await enqueueQuotes(env, `c.priority > 0`, 200);
     return;
   }
 
-  if (cron === '30 22 * * 1-5') {
+  if (cron === '30 22 * * MON-FRI') {
     const limit = await setting('sync.eod_quotes_per_day', 1500);
     await enqueueQuotes(env, `c.fundamentals_updated_at IS NOT NULL`, limit);
     await env.JOBS.send({ type: 'alerts.evaluate' });
