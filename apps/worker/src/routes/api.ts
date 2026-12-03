@@ -481,6 +481,7 @@ api.post('/admin/import/fundamentals', async (c) => {
   const { limit } = (await c.req.json().catch(() => ({}))) as { limit?: number };
   const n = Math.min(Math.max(Number(limit ?? 50), 1), 2000);
   const { results } = await c.env.DB.prepare(`SELECT id, cik FROM companies WHERE cik IS NOT NULL ORDER BY priority DESC, fundamentals_updated_at IS NOT NULL, fundamentals_updated_at LIMIT ?1`).bind(n).all<{ id: number; cik: string }>();
+  if (results.length === 0) throw new HttpError(409, 'Brak spółek do pobrania. Najpierw zaimportuj listę spółek z SEC i poczekaj, aż to zadanie będzie gotowe.');
   const jobId = await createJob(c.env, 'fundamentals', results.length, { limit: n });
   await sendAll(c.env, results.map((r) => ({ type: 'company.fundamentals', jobId, companyId: r.id, cik: r.cik })));
   return c.json({ jobId, queued: results.length });

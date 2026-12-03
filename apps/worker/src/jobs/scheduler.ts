@@ -28,6 +28,7 @@ export async function runScheduled(env: Env, cron: string): Promise<void> {
     )
       .bind(limit)
       .all<{ id: number; cik: string }>();
+    if (results.length === 0) return;
     const job = await createJob(env, 'fundamentals', results.length);
     await sendAll(env, results.map((r) => ({ type: 'company.fundamentals', jobId: job, companyId: r.id, cik: r.cik })));
     return;
