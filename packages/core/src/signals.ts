@@ -43,7 +43,8 @@ export const DEFAULT_THRESHOLDS: SignalThresholds = {
   minRevenue: 10_000_000,
 };
 
-const fmtPct = (x: number) => `${(x * 100).toFixed(1)}%`;
+const fmtPct = (x: number) => `${(x * 100).toFixed(1).replace('.', ',')}%`;
+const fmtPp = (x: number) => (x * 100).toFixed(1).replace('.', ',');
 
 /**
  * Detect growth signals from quarterly data. Requires at least 8 quarters for
@@ -70,11 +71,11 @@ export function detectSignals(periods: FinancialPeriod[], t: SignalThresholds = 
       out.push({
         signalType: 'revenue_acceleration',
         polarity: 'positive',
-        metric: 'Revenue growth YoY (quarterly)',
+        metric: 'Wzrost przychodów r/r (kwartalnie)',
         periodEnd: last.periodEnd,
         previousValue: prevAvg,
         currentValue: c,
-        explanation: `Year-over-year revenue growth rose to ${fmtPct(c)} in the quarter ending ${last.periodEnd}, from an average of ${fmtPct(prevAvg)} over the two prior quarters (${fmtPct(a)}, ${fmtPct(b)}).`,
+        explanation: `Wzrost przychodów r/r przyspieszył do ${fmtPct(c)} w kwartale zakończonym ${last.periodEnd}, ze średnio ${fmtPct(prevAvg)} w dwóch poprzednich kwartałach (${fmtPct(a)}, ${fmtPct(b)}).`,
         confidence: Math.max(0.4, 0.9 - derivedPenalty(used)),
         source: source(used),
       });
@@ -92,11 +93,11 @@ export function detectSignals(periods: FinancialPeriod[], t: SignalThresholds = 
       out.push({
         signalType: 'earnings_acceleration',
         polarity: 'positive',
-        metric: 'Operating income growth YoY (quarterly)',
+        metric: 'Wzrost zysku operacyjnego r/r (kwartalnie)',
         periodEnd: last.periodEnd,
         previousValue: prevAvg,
         currentValue: c,
-        explanation: `Operating income growth accelerated to ${fmtPct(c)} YoY from an average of ${fmtPct(prevAvg)} in the two prior quarters.`,
+        explanation: `Wzrost zysku operacyjnego przyspieszył do ${fmtPct(c)} r/r ze średnio ${fmtPct(prevAvg)} w dwóch poprzednich kwartałach.`,
         confidence: Math.max(0.4, 0.85 - derivedPenalty(used)),
         source: source(used),
       });
@@ -118,11 +119,11 @@ export function detectSignals(periods: FinancialPeriod[], t: SignalThresholds = 
       out.push({
         signalType: 'gross_margin_expansion',
         polarity: 'positive',
-        metric: 'Gross margin (TTM)',
+        metric: 'Marża brutto (TTM)',
         periodEnd: ttmNow.periodEnd,
         previousValue: gmPrev,
         currentValue: gmNow,
-        explanation: `TTM gross margin expanded by ${((gmNow - gmPrev) * 100).toFixed(1)} percentage points to ${fmtPct(gmNow)} versus one year earlier.`,
+        explanation: `Marża brutto TTM wzrosła o ${fmtPp(gmNow - gmPrev)} pkt proc. do ${fmtPct(gmNow)} w porównaniu z rokiem wcześniej.`,
         confidence: conf,
         source: source(used),
       });
@@ -134,11 +135,11 @@ export function detectSignals(periods: FinancialPeriod[], t: SignalThresholds = 
       out.push({
         signalType: 'operating_margin_expansion',
         polarity: 'positive',
-        metric: 'Operating margin (TTM)',
+        metric: 'Marża operacyjna (TTM)',
         periodEnd: ttmNow.periodEnd,
         previousValue: omPrev,
         currentValue: omNow,
-        explanation: `TTM operating margin improved by ${((omNow - omPrev) * 100).toFixed(1)} percentage points to ${fmtPct(omNow)}.`,
+        explanation: `Marża operacyjna TTM poprawiła się o ${fmtPp(omNow - omPrev)} pkt proc. do ${fmtPct(omNow)}.`,
         confidence: conf,
         source: source(used),
       });
@@ -150,11 +151,11 @@ export function detectSignals(periods: FinancialPeriod[], t: SignalThresholds = 
       out.push({
         signalType: 'fcf_turned_positive',
         polarity: 'positive',
-        metric: 'Free cash flow (TTM)',
+        metric: 'Wolne przepływy pieniężne (TTM)',
         periodEnd: ttmNow.periodEnd,
         previousValue: fcfPrev,
         currentValue: fcfNow,
-        explanation: `TTM free cash flow turned positive (operating cash flow minus capex) after being negative or zero one year earlier.`,
+        explanation: `Wolne przepływy pieniężne TTM (przepływy operacyjne minus capex) stały się dodatnie po wartości ujemnej lub zerowej rok wcześniej.`,
         confidence: conf,
         source: source(used),
       });
@@ -166,11 +167,11 @@ export function detectSignals(periods: FinancialPeriod[], t: SignalThresholds = 
       out.push({
         signalType: 'became_profitable',
         polarity: 'positive',
-        metric: 'Net income (TTM)',
+        metric: 'Zysk netto (TTM)',
         periodEnd: ttmNow.periodEnd,
         previousValue: niPrev,
         currentValue: niNow,
-        explanation: `TTM net income turned positive after a TTM loss one year earlier.`,
+        explanation: `Zysk netto TTM stał się dodatni po stracie TTM rok wcześniej.`,
         confidence: conf,
         source: source(used),
       });
@@ -182,11 +183,11 @@ export function detectSignals(periods: FinancialPeriod[], t: SignalThresholds = 
       out.push({
         signalType: 'high_dilution',
         polarity: 'warning',
-        metric: 'Diluted weighted shares (TTM avg)',
+        metric: 'Rozwodniona średnia liczba akcji (średnia TTM)',
         periodEnd: ttmNow.periodEnd,
         previousValue: sPrev,
         currentValue: sNow,
-        explanation: `Diluted share count rose ${fmtPct(sNow / sPrev - 1)} year over year; per-share growth trails headline growth by roughly this amount.`,
+        explanation: `Rozwodniona liczba akcji wzrosła o ${fmtPct(sNow / sPrev - 1)} r/r; wzrost w przeliczeniu na akcję jest mniej więcej o tyle niższy od wzrostu całej spółki.`,
         confidence: conf,
         source: source(used),
       });
@@ -198,11 +199,11 @@ export function detectSignals(periods: FinancialPeriod[], t: SignalThresholds = 
       out.push({
         signalType: 'capex_increase',
         polarity: 'positive',
-        metric: 'Capital expenditure (TTM)',
+        metric: 'Nakłady inwestycyjne (TTM)',
         periodEnd: ttmNow.periodEnd,
         previousValue: cPrev,
         currentValue: cNow,
-        explanation: `TTM capital expenditure increased ${fmtPct(cNow / cPrev - 1)} year over year — may indicate capacity expansion; check filings for context.`,
+        explanation: `Nakłady inwestycyjne TTM wzrosły o ${fmtPct(cNow / cPrev - 1)} r/r — może to oznaczać rozbudowę mocy; kontekst sprawdź w raportach spółki.`,
         confidence: conf * 0.8,
         source: source(used),
       });

@@ -47,74 +47,86 @@ const F = (key: string, label: string, group: FieldGroup, unit: FieldUnit, highe
 
 export const SCREENER_FIELDS: ScreenerField[] = [
   F('symbol', 'Ticker', 'Company', 'text'),
-  F('name', 'Company', 'Company', 'text'),
-  F('exchange', 'Exchange', 'Company', 'text'),
-  F('country', 'Country', 'Company', 'text'),
-  F('sector', 'Sector', 'Company', 'text'),
-  F('industry', 'Industry', 'Company', 'text'),
-  F('marketCap', 'Market cap', 'Company', 'money'),
-  F('price', 'Price', 'Market', 'money'),
-  F('avgVolume', 'Avg volume (3m)', 'Market', 'number'),
-  F('perf1m', '1M perf.', 'Market', 'pct', true),
-  F('perf3m', '3M perf.', 'Market', 'pct', true),
-  F('perf6m', '6M perf.', 'Market', 'pct', true),
-  F('perf12m', '12M perf.', 'Market', 'pct', true),
-  F('distFrom52wHigh', 'From 52w high', 'Market', 'pct', true, 'Negative = below the 52-week high'),
+  F('name', 'Spółka', 'Company', 'text'),
+  F('exchange', 'Giełda', 'Company', 'text'),
+  F('country', 'Kraj', 'Company', 'text'),
+  F('sector', 'Sektor', 'Company', 'text'),
+  F('industry', 'Branża', 'Company', 'text'),
+  F('marketCap', 'Kapitalizacja', 'Company', 'money'),
+  F('price', 'Cena', 'Market', 'money'),
+  F('avgVolume', 'Śr. wolumen (3 mies.)', 'Market', 'number'),
+  F('perf1m', 'Zmiana 1M', 'Market', 'pct', true),
+  F('perf3m', 'Zmiana 3M', 'Market', 'pct', true),
+  F('perf6m', 'Zmiana 6M', 'Market', 'pct', true),
+  F('perf12m', 'Zmiana 12M', 'Market', 'pct', true),
+  F('distFrom52wHigh', 'Od szczytu 52 tyg.', 'Market', 'pct', true, 'Wartość ujemna = poniżej 52-tygodniowego maksimum'),
 
-  F('revenueGrowthYoY', 'Revenue growth YoY', 'Growth', 'pct', true),
-  F('revenueGrowthQoQYoY', 'Rev. growth (last Q YoY)', 'Growth', 'pct', true),
-  F('revenueCagr3y', 'Revenue CAGR 3y', 'Growth', 'pct', true),
-  F('revenueCagr5y', 'Revenue CAGR 5y', 'Growth', 'pct', true),
-  F('epsGrowthYoY', 'EPS growth YoY', 'Growth', 'pct', true),
-  F('epsCagr3y', 'EPS CAGR 3y', 'Growth', 'pct', true),
-  F('grossProfitGrowthYoY', 'Gross profit growth', 'Growth', 'pct', true),
-  F('operatingIncomeGrowthYoY', 'Op. income growth', 'Growth', 'pct', true),
-  F('fcfGrowthYoY', 'FCF growth', 'Growth', 'pct', true),
+  F('revenueGrowthYoY', 'Wzrost przychodów r/r', 'Growth', 'pct', true),
+  F('revenueGrowthQoQYoY', 'Wzrost przych. (ost. kw. r/r)', 'Growth', 'pct', true),
+  F('revenueCagr3y', 'CAGR przychodów 3 l.', 'Growth', 'pct', true),
+  F('revenueCagr5y', 'CAGR przychodów 5 l.', 'Growth', 'pct', true),
+  F('epsGrowthYoY', 'Wzrost EPS r/r', 'Growth', 'pct', true),
+  F('epsCagr3y', 'CAGR EPS 3 l.', 'Growth', 'pct', true),
+  F('grossProfitGrowthYoY', 'Wzrost zysku brutto', 'Growth', 'pct', true),
+  F('operatingIncomeGrowthYoY', 'Wzrost zysku operac.', 'Growth', 'pct', true),
+  F('fcfGrowthYoY', 'Wzrost FCF', 'Growth', 'pct', true),
 
-  F('grossMargin', 'Gross margin', 'Profitability', 'pct', true),
-  F('operatingMargin', 'Operating margin', 'Profitability', 'pct', true),
-  F('netMargin', 'Net margin', 'Profitability', 'pct', true),
-  F('fcfMargin', 'FCF margin', 'Profitability', 'pct', true),
+  F('grossMargin', 'Marża brutto', 'Profitability', 'pct', true),
+  F('operatingMargin', 'Marża operacyjna', 'Profitability', 'pct', true),
+  F('netMargin', 'Marża netto', 'Profitability', 'pct', true),
+  F('fcfMargin', 'Marża FCF', 'Profitability', 'pct', true),
   F('roic', 'ROIC', 'Profitability', 'pct', true),
   F('roe', 'ROE', 'Profitability', 'pct', true),
   F('roa', 'ROA', 'Profitability', 'pct', true),
-  F('grossMarginChangeYoY', 'Gross margin Δ YoY', 'Profitability', 'pct', true),
-  F('operatingMarginChangeYoY', 'Op. margin Δ YoY', 'Profitability', 'pct', true),
+  F('grossMarginChangeYoY', 'Zmiana marży brutto r/r', 'Profitability', 'pct', true),
+  F('operatingMarginChangeYoY', 'Zmiana marży operac. r/r', 'Profitability', 'pct', true),
 
-  F('cash', 'Cash & ST inv.', 'Financial health', 'money', true),
-  F('totalDebt', 'Total debt', 'Financial health', 'money'),
-  F('netDebt', 'Net debt', 'Financial health', 'money'),
-  F('debtToEbitda', 'Debt / EBITDA', 'Financial health', 'ratio'),
-  F('netDebtToEbitda', 'Net debt / EBITDA', 'Financial health', 'ratio'),
-  F('currentRatio', 'Current ratio', 'Financial health', 'ratio', true),
-  F('interestCoverage', 'Interest coverage', 'Financial health', 'ratio', true),
-  F('operatingCashFlow', 'Operating cash flow', 'Financial health', 'money', true),
-  F('freeCashFlow', 'Free cash flow', 'Financial health', 'money', true),
+  F('cash', 'Gotówka i inw. krótkoterm.', 'Financial health', 'money', true),
+  F('totalDebt', 'Zadłużenie', 'Financial health', 'money'),
+  F('netDebt', 'Dług netto', 'Financial health', 'money'),
+  F('debtToEbitda', 'Dług / EBITDA', 'Financial health', 'ratio'),
+  F('netDebtToEbitda', 'Dług netto / EBITDA', 'Financial health', 'ratio'),
+  F('currentRatio', 'Płynność bieżąca', 'Financial health', 'ratio', true),
+  F('interestCoverage', 'Pokrycie odsetek', 'Financial health', 'ratio', true),
+  F('operatingCashFlow', 'Przepływy operacyjne', 'Financial health', 'money', true),
+  F('freeCashFlow', 'Wolne przepływy (FCF)', 'Financial health', 'money', true),
 
-  F('pe', 'P/E', 'Valuation', 'ratio'),
+  F('pe', 'C/Z', 'Valuation', 'ratio'),
   F('peg', 'PEG', 'Valuation', 'ratio'),
-  F('priceToSales', 'P/S', 'Valuation', 'ratio'),
-  F('priceToBook', 'P/B', 'Valuation', 'ratio'),
-  F('priceToFcf', 'P/FCF', 'Valuation', 'ratio'),
+  F('priceToSales', 'C/S', 'Valuation', 'ratio'),
+  F('priceToBook', 'C/WK', 'Valuation', 'ratio'),
+  F('priceToFcf', 'C/FCF', 'Valuation', 'ratio'),
   F('evToSales', 'EV/Sales', 'Valuation', 'ratio'),
   F('evToEbitda', 'EV/EBITDA', 'Valuation', 'ratio'),
-  F('fcfYield', 'FCF yield', 'Valuation', 'pct', true),
+  F('fcfYield', 'Rentowność FCF', 'Valuation', 'pct', true),
 
-  F('sharesGrowthYoY', 'Shares growth YoY', 'Dilution', 'pct'),
-  F('sharesGrowth3y', 'Shares growth 3y', 'Dilution', 'pct'),
+  F('sharesGrowthYoY', 'Wzrost liczby akcji r/r', 'Dilution', 'pct'),
+  F('sharesGrowth3y', 'Wzrost liczby akcji 3 l.', 'Dilution', 'pct'),
   F('sbc', 'SBC', 'Dilution', 'money'),
-  F('sbcToRevenue', 'SBC / revenue', 'Dilution', 'pct'),
-  F('sbcToOcf', 'SBC / OCF', 'Dilution', 'pct'),
+  F('sbcToRevenue', 'SBC / przychody', 'Dilution', 'pct'),
+  F('sbcToOcf', 'SBC / przepł. operac.', 'Dilution', 'pct'),
 
-  F('qualityScore', 'Quality', 'Scores', 'score', true),
-  F('growthScore', 'Growth', 'Scores', 'score', true),
-  F('valuationScore', 'Valuation', 'Scores', 'score', true),
-  F('riskScore', 'Risk (higher = riskier)', 'Scores', 'score', false),
+  F('qualityScore', 'Jakość', 'Scores', 'score', true),
+  F('growthScore', 'Wzrost', 'Scores', 'score', true),
+  F('valuationScore', 'Wycena', 'Scores', 'score', true),
+  F('riskScore', 'Ryzyko (wyżej = ryzykowniej)', 'Scores', 'score', false),
 
-  F('fundamentalsAsOf', 'Fundamentals as of', 'Data', 'date'),
-  F('priceAsOf', 'Price as of', 'Data', 'date'),
-  F('metricCoverage', 'Metric coverage', 'Data', 'pct', true),
+  F('fundamentalsAsOf', 'Fundamenty z dnia', 'Data', 'date'),
+  F('priceAsOf', 'Cena z dnia', 'Data', 'date'),
+  F('metricCoverage', 'Pokrycie danymi', 'Data', 'pct', true),
 ];
+
+export const GROUP_LABEL: Record<FieldGroup, string> = {
+  Company: 'Spółka',
+  Growth: 'Wzrost',
+  Profitability: 'Rentowność',
+  'Financial health': 'Kondycja finansowa',
+  Valuation: 'Wycena',
+  Dilution: 'Rozwodnienie',
+  Market: 'Rynek',
+  Scores: 'Oceny',
+  Data: 'Dane',
+};
 
 export const FIELD_BY_KEY = new Map(SCREENER_FIELDS.map((f) => [f.key, f]));
 
@@ -140,43 +152,43 @@ export class ScreenerValidationError extends Error {}
 
 /** Validate and normalize a screener query. Throws ScreenerValidationError. */
 export function validateQuery(q: unknown): Required<Omit<ScreenerQuery, 'search' | 'columns'>> & Pick<ScreenerQuery, 'search' | 'columns'> {
-  if (!q || typeof q !== 'object') throw new ScreenerValidationError('Query must be an object');
+  if (!q || typeof q !== 'object') throw new ScreenerValidationError('Zapytanie musi być obiektem');
   const query = q as ScreenerQuery;
   const filters = Array.isArray(query.filters) ? query.filters : [];
-  if (filters.length > 40) throw new ScreenerValidationError('Too many filters (max 40)');
+  if (filters.length > 40) throw new ScreenerValidationError('Za dużo filtrów (maks. 40)');
   for (const f of filters) {
     const field = FIELD_BY_KEY.get(f.field);
-    if (!field) throw new ScreenerValidationError(`Unknown field: ${f.field}`);
+    if (!field) throw new ScreenerValidationError(`Nieznane pole: ${f.field}`);
     const numeric = field.unit !== 'text' && field.unit !== 'date';
     switch (f.op) {
       case 'gt':
       case 'gte':
       case 'lt':
       case 'lte':
-        if (!numeric || typeof f.value !== 'number' || !Number.isFinite(f.value)) throw new ScreenerValidationError(`${f.field}: numeric value required`);
+        if (!numeric || typeof f.value !== 'number' || !Number.isFinite(f.value)) throw new ScreenerValidationError(`${f.field}: wymagana wartość liczbowa`);
         break;
       case 'between':
-        if (!numeric || typeof f.value !== 'number' || typeof f.value2 !== 'number') throw new ScreenerValidationError(`${f.field}: two numeric values required`);
-        if (f.value > f.value2) throw new ScreenerValidationError(`${f.field}: lower bound exceeds upper bound`);
+        if (!numeric || typeof f.value !== 'number' || typeof f.value2 !== 'number') throw new ScreenerValidationError(`${f.field}: wymagane dwie wartości liczbowe`);
+        if (f.value > f.value2) throw new ScreenerValidationError(`${f.field}: dolna granica jest większa od górnej`);
         break;
       case 'eq':
-        if (typeof f.value !== 'string' && typeof f.value !== 'number') throw new ScreenerValidationError(`${f.field}: value required`);
+        if (typeof f.value !== 'string' && typeof f.value !== 'number') throw new ScreenerValidationError(`${f.field}: wymagana wartość`);
         break;
       case 'in':
-        if (!Array.isArray(f.value) || f.value.length === 0 || f.value.length > 100) throw new ScreenerValidationError(`${f.field}: 1–100 values required`);
+        if (!Array.isArray(f.value) || f.value.length === 0 || f.value.length > 100) throw new ScreenerValidationError(`${f.field}: wymagane 1–100 wartości`);
         break;
       case 'contains':
-        if (field.unit !== 'text' || typeof f.value !== 'string') throw new ScreenerValidationError(`${f.field}: text value required`);
+        if (field.unit !== 'text' || typeof f.value !== 'string') throw new ScreenerValidationError(`${f.field}: wymagana wartość tekstowa`);
         break;
       case 'notNull':
       case 'isNull':
         break;
       default:
-        throw new ScreenerValidationError(`Unknown operator: ${String((f as ScreenerFilter).op)}`);
+        throw new ScreenerValidationError(`Nieznany operator: ${String((f as ScreenerFilter).op)}`);
     }
   }
   const sortField = query.sort?.field ?? 'marketCap';
-  if (!FIELD_BY_KEY.has(sortField)) throw new ScreenerValidationError(`Unknown sort field: ${sortField}`);
+  if (!FIELD_BY_KEY.has(sortField)) throw new ScreenerValidationError(`Nieznane pole sortowania: ${sortField}`);
   const dir = query.sort?.dir === 'asc' ? 'asc' : 'desc';
   const pageSize = Math.min(Math.max(Math.trunc(query.pageSize ?? 50), 1), 200);
   const page = Math.max(Math.trunc(query.page ?? 1), 1);

@@ -1,7 +1,8 @@
 {
   "name": "Equity Radar",
   "short_name": "Equity Radar",
-  "description": "Equity discovery, screening and AI-assisted research",
+  "description": "Wyszukiwanie, skanowanie i analiza spółek giełdowych z pomocą AI",
+  "lang": "pl",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

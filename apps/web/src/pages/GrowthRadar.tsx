@@ -1,26 +1,27 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { fmtMoney, fmtPct } from '@equity-radar/core';
+import { fmtMoney, fmtNumber, fmtPct } from '@equity-radar/core';
 import { api } from '../lib/api';
 import type { SignalRow } from '../lib/types';
+import { SIGNAL_PL } from '../lib/labels';
 import { Badge, Empty, ErrorBox, Loading, Num, Panel, Select } from '../components/ui';
 
 const TYPES: Array<[string, string]> = [
-  ['', 'All signal types'],
-  ['revenue_acceleration', 'Revenue acceleration'],
-  ['earnings_acceleration', 'Earnings acceleration'],
-  ['gross_margin_expansion', 'Gross margin expansion'],
-  ['operating_margin_expansion', 'Operating margin expansion'],
-  ['fcf_turned_positive', 'FCF turned positive'],
-  ['became_profitable', 'Became profitable'],
-  ['capex_increase', 'Capex increase'],
-  ['high_dilution', 'High dilution (warning)'],
+  ['', 'Wszystkie rodzaje sygnałów'],
+  ['revenue_acceleration', 'Przyspieszenie przychodów'],
+  ['earnings_acceleration', 'Przyspieszenie zysków'],
+  ['gross_margin_expansion', 'Wzrost marży brutto'],
+  ['operating_margin_expansion', 'Wzrost marży operacyjnej'],
+  ['fcf_turned_positive', 'FCF stał się dodatni'],
+  ['became_profitable', 'Osiągnięcie zysku'],
+  ['capex_increase', 'Wzrost nakładów inwestycyjnych'],
+  ['high_dilution', 'Duże rozwodnienie (ostrzeżenie)'],
 ];
 
-const isMoney = (m: string) => /cash flow|income \(TTM\)|expenditure|Net income/i.test(m) && !/margin|growth/i.test(m);
-const isShares = (m: string) => /shares/i.test(m);
-const fmtVal = (metric: string, v: number) => (isShares(metric) ? `${(v / 1e6).toFixed(1)}M sh` : isMoney(metric) ? fmtMoney(v) : fmtPct(v));
+const isMoney = (m: string) => /przepływy|zysk netto|nakłady/i.test(m) && !/marża|wzrost/i.test(m);
+const isShares = (m: string) => /liczba akcji/i.test(m);
+const fmtVal = (metric: string, v: number) => (isShares(metric) ? `${fmtNumber(v)} akcji` : isMoney(metric) ? fmtMoney(v) : fmtPct(v));
 
 export default function GrowthRadar() {
   const [type, setType] = useState('');
@@ -29,8 +30,8 @@ export default function GrowthRadar() {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-base font-semibold">Growth Radar</h1>
-          <p className="text-2xs text-faint">Rule-based signals from reported quarterly data. Each signal shows the metric, previous and current value, period and source. Signals are not generated when fewer than 8 quarters exist.</p>
+          <h1 className="text-base font-semibold">Radar wzrostu</h1>
+          <p className="text-2xs text-faint">Sygnały oparte na regułach i raportowanych danych kwartalnych. Każdy pokazuje wskaźnik, poprzednią i obecną wartość, okres i źródło. Przy mniej niż 8 kwartałach danych sygnały nie są generowane.</p>
         </div>
         <Select value={type} onChange={(e) => setType(e.target.value)}>
           {TYPES.map(([v, l]) => (
@@ -39,26 +40,26 @@ export default function GrowthRadar() {
         </Select>
       </div>
       {error && <ErrorBox error={error} />}
-      <Panel dense title={data ? `${data.signals.length} signals` : 'Signals'}>
+      <Panel dense title={data ? `Sygnały: ${data.signals.length}` : 'Sygnały'}>
         {!data ? (
           <Loading />
         ) : data.signals.length === 0 ? (
-          <div className="p-3"><Empty>No signals yet. They appear after fundamentals are imported and computed.</Empty></div>
+          <div className="p-3"><Empty>Brak sygnałów. Pojawią się po zaimportowaniu i przeliczeniu fundamentów.</Empty></div>
         ) : (
           <div className="scroll-thin overflow-auto">
             <table className="dt">
               <thead>
                 <tr>
                   <th>Ticker</th>
-                  <th>Company</th>
-                  <th>Signal</th>
-                  <th>Metric</th>
-                  <th className="r">Previous</th>
-                  <th className="r">Current</th>
-                  <th>Period</th>
-                  <th className="r">Mkt cap</th>
-                  <th className="r">Conf.</th>
-                  <th>Explanation</th>
+                  <th>Spółka</th>
+                  <th>Sygnał</th>
+                  <th>Wskaźnik</th>
+                  <th className="r">Poprzednio</th>
+                  <th className="r">Obecnie</th>
+                  <th>Okres</th>
+                  <th className="r">Kapitalizacja</th>
+                  <th className="r">Pewność</th>
+                  <th>Wyjaśnienie</th>
                 </tr>
               </thead>
               <tbody>
@@ -66,14 +67,14 @@ export default function GrowthRadar() {
                   <tr key={s.id}>
                     <td><Link to={`/company/${s.symbol}`} className="num font-semibold text-accent">{s.symbol}</Link></td>
                     <td className="max-w-[180px] truncate">{s.name}</td>
-                    <td><Badge tone={s.polarity === 'warning' ? 'warn' : 'pos'}>{s.signal_type.replace(/_/g, ' ')}</Badge></td>
+                    <td><Badge tone={s.polarity === 'warning' ? 'warn' : 'pos'}>{SIGNAL_PL[s.signal_type] ?? s.signal_type}</Badge></td>
                     <td className="text-muted">{s.metric}</td>
                     <td className="r num">{fmtVal(s.metric, s.previous_value)}</td>
                     <td className="r num">{fmtVal(s.metric, s.current_value)}</td>
                     <td className="num text-faint">{s.period_end}</td>
                     <td className="r"><Num value={s.market_cap ?? null} unit="money" /></td>
                     <td className="r num">{(s.confidence * 100).toFixed(0)}%</td>
-                    <td className="max-w-[360px] truncate text-muted" title={`${s.explanation}\nSource: ${s.source}`}>{s.explanation}</td>
+                    <td className="max-w-[360px] truncate text-muted" title={`${s.explanation}\nŹródło: ${s.source}`}>{s.explanation}</td>
                   </tr>
                 ))}
               </tbody>

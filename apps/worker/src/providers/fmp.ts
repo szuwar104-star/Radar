@@ -47,7 +47,7 @@ export class FmpProvider extends BaseProvider {
   override async getCompanyProfile(symbol: string): Promise<CompanyProfile> {
     this.require('profile');
     const [p] = await this.get<Row[]>(`/profile?symbol=${encodeURIComponent(symbol)}`);
-    if (!p) throw new Error(`fmp: no profile for ${symbol}`);
+    if (!p) throw new Error(`fmp: brak profilu dla ${symbol}`);
     return {
       symbol: str(p.symbol) ?? symbol,
       name: str(p.companyName) ?? symbol,
@@ -67,7 +67,7 @@ export class FmpProvider extends BaseProvider {
     this.require('quote');
     const [q] = await this.get<Row[]>(`/quote?symbol=${encodeURIComponent(symbol)}`);
     const price = num(q?.price);
-    if (!q || price === null) throw new Error(`fmp: no quote for ${symbol}`);
+    if (!q || price === null) throw new Error(`fmp: brak notowania dla ${symbol}`);
     const ts = num(q.timestamp);
     return { symbol, price, changePct: num(q.changePercentage) !== null ? num(q.changePercentage)! / 100 : null, currency: null, asOf: ts ? new Date(ts * 1000).toISOString() : new Date().toISOString() };
   }

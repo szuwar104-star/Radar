@@ -107,8 +107,11 @@ describe('screener SQL', () => {
   });
 
   it('CSV neutralises formula injection', () => {
-    const csv = toCsv([{ symbol: 'X', name: '=HYPERLINK("evil")' }], ['symbol', 'name']);
+    const csv = toCsv([{ symbol: 'X', name: '=HYPERLINK("evil")', marketCap: 1234.5, pe: null }], ['symbol', 'name', 'marketCap', 'pe']);
     expect(csv).toContain(`'=HYPERLINK`);
+    // Polish spreadsheet conventions: semicolon, decimal comma, empty cell for missing
+    expect(csv.split('\r\n')[0]).toBe('\ufeffTicker;Spółka;Kapitalizacja;C/Z');
+    expect(csv.split('\r\n')[1]).toMatch(/;1234,5;$/);
   });
 });
 
@@ -178,7 +181,7 @@ describe('API flows', () => {
     expect(await evaluateAlerts(env)).toBe(1);
     expect(await evaluateAlerts(env)).toBe(0); // deduplicated
     const ev = (await (await call('/api/alerts')).json()) as { events: Array<{ message: string }> };
-    expect(ev.events[0]!.message).toMatch(/Revenue growth YoY is 39\.0%/);
+    expect(ev.events[0]!.message).toMatch(/Wzrost przychodów r\/r: 39,0%/);
 
     expect((await call('/api/alerts', { method: 'POST', body: JSON.stringify({ companyId, ruleType: 'metric_threshold', params: { metric: 'notAMetric', op: 'gt', value: 1 } }) })).status).toBe(400);
   });
@@ -214,7 +217,7 @@ describe('AI research', () => {
     const ctx = await buildContext(env, companyId);
     expect(ctx.sources.length).toBeGreaterThan(5);
     expect(ctx.sources.every((s, i) => s.id === `S${i + 1}`)).toBe(true);
-    expect(ctx.notProvided.join(' ')).toMatch(/Full text of filings/);
+    expect(ctx.notProvided.join(' ')).toMatch(/Pełna treść raportów/);
     expect(SYSTEM_PROMPT).toMatch(/untrusted_news/);
   });
 
@@ -227,7 +230,22 @@ describe('AI research', () => {
     expect(second.reused).toBe(true);
     expect(second.reportId).toBe(first.reportId);
     await env.DB.prepare(`UPDATE settings SET value = '0' WHERE key = 'ai.monthly_budget_usd'`).run();
-    await expect(requestReport(env, companyId, true)).rejects.toThrow(/budget/);
+    await expect(requestReport(env, companyId, true)).rejects.toThrow(/budżet/);
+  });
+
+  it('writes reports in Polish by default and lets the language be changed', async () => {
+    const { buildSystemPrompt } = await import('../src/ai/research');
+    expect(buildSystemPrompt('pl')).toMatch(/in Polish/);
+    expect(buildSystemPrompt('pl')).toMatch(/Przegląd spółki/);
+    expect(buildSystemPrompt('en')).toMatch(/in English/);
+    const env = makeEnv({ ANTHROPIC_API_KEY: 'test-key' });
+    const { companyId } = await seedCompany(env);
+    const pl = await requestReport(env, companyId);
+    await env.DB.prepare(`UPDATE settings SET value = 'en' WHERE key = 'ai.report_language'`).run();
+    const en = await requestReport(env, companyId);
+    expect(en.reused).toBe(false); // different language → different input hash
+    const row = await env.DB.prepare(`SELECT language FROM ai_research_reports WHERE id = ?1`).bind(pl.reportId).first<{ language: string }>();
+    expect(row!.language).toBe('pl');
   });
 
   it('flags citations that do not exist in the source list', () => {
@@ -250,7 +268,7 @@ describe('provider adapters (mocked HTTP)', () => {
   it('Finnhub treats a zero quote as unavailable, never as price 0', async () => {
     const env = makeEnv({ FINNHUB_API_KEY: 'k' });
     globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ c: 0, d: null, dp: null, t: 0 }), { status: 200 })) as typeof fetch;
-    await expect(new FinnhubProvider(env).getQuote('ZZZZ')).rejects.toThrow(/no quote/);
+    await expect(new FinnhubProvider(env).getQuote('ZZZZ')).rejects.toThrow(/brak notowania/);
   });
 
   it('Finnhub sends the key as a header, not in the URL', async () => {
@@ -281,7 +299,7 @@ describe('provider adapters (mocked HTTP)', () => {
     const u = await env.DB.prepare(`SELECT requests, throttled FROM provider_usage WHERE provider_id = 'fmp'`).first<{ requests: number; throttled: number }>();
     expect(u).toEqual({ requests: 2, throttled: 1 });
     await env.DB.prepare(`UPDATE provider_usage SET requests = 250 WHERE provider_id = 'fmp'`).run();
-    await expect(new FmpProvider(env).getQuote('ABC')).rejects.toThrow(/quota/);
+    await expect(new FmpProvider(env).getQuote('ABC')).rejects.toThrow(/limit/);
   });
 
   it('universe import fans out into chunk messages and tracks the job', async () => {

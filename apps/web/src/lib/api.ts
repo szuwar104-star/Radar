@@ -21,7 +21,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   }
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`);
+    throw new ApiError(res.status, body.error ?? `Zapytanie nie powiodło się (${res.status})`);
   }
   const ct = res.headers.get('content-type') ?? '';
   return (ct.includes('application/json') ? res.json() : res.text()) as Promise<T>;
@@ -29,7 +29,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 
 export async function downloadPost(path: string, body: unknown, filename: string) {
   const res = await fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) throw new ApiError(res.status, 'Export failed');
+  if (!res.ok) throw new ApiError(res.status, 'Eksport nie powiódł się');
   const blob = await res.blob();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

@@ -197,7 +197,7 @@ export function normalizeCompanyFacts(data: SecCompanyFacts, provider = 'sec'): 
     }
   }
   const currency = [...unitCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'USD';
-  if (unitCounts.size > 1) warnings.push(`Multiple monetary units present (${[...unitCounts.keys()].join(', ')}); using ${currency}.`);
+  if (unitCounts.size > 1) warnings.push(`Występuje kilka walut (${[...unitCounts.keys()].join(', ')}); używamy ${currency}.`);
 
   const conceptsUsed: Record<string, string> = {};
 
@@ -222,7 +222,7 @@ export function normalizeCompanyFacts(data: SecCompanyFacts, provider = 'sec'): 
     .filter((x): x is Resolved => x !== null);
   for (const k of Object.keys(conceptsUsed)) if (k.startsWith('_anchor')) delete conceptsUsed[k];
   if (anchors.length === 0) {
-    return { cik: data.cik, entityName: data.entityName, taxonomy, currency, periods: [], conceptsUsed, sharesOutstandingDei: dei(data), warnings: [...warnings, 'No revenue, net income or operating cash flow facts found.'] };
+    return { cik: data.cik, entityName: data.entityName, taxonomy, currency, periods: [], conceptsUsed, sharesOutstandingDei: dei(data), warnings: [...warnings, 'Nie znaleziono danych o przychodach, zysku netto ani przepływach operacyjnych.'] };
   }
 
   const fyRanges = new Map<string, { start: string; end: string }>(); // keyed by end

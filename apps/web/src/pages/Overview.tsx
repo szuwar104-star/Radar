@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import type { SignalRow } from '../lib/types';
+import { SIGNAL_PL } from '../lib/labels';
 import { Badge, Empty, ErrorBox, Freshness, Loading, Num, Panel, Stat, Unavailable } from '../components/ui';
 
 interface OverviewResp {
@@ -25,56 +26,56 @@ export default function Overview() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-end justify-between">
-        <h1 className="text-base font-semibold">Market Overview</h1>
+        <h1 className="text-base font-semibold">Przegląd rynku</h1>
         <div className="flex gap-3">
-          <Freshness at={data.freshness.fundamentals} label="Fundamentals" />
-          <Freshness at={data.freshness.quotes} label="Quotes" />
+          <Freshness at={data.freshness.fundamentals} label="Fundamenty" />
+          <Freshness at={data.freshness.quotes} label="Notowania" />
         </div>
       </div>
 
-      <Panel title="Coverage">
+      <Panel title="Zakres danych">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label="Companies in universe">
-            <span className="num">{counts.companies.toLocaleString()}</span>
+          <Stat label="Spółki w bazie">
+            <span className="num">{counts.companies.toLocaleString('pl-PL')}</span>
           </Stat>
-          <Stat label="With fundamentals">
-            <span className="num">{counts.with_fundamentals.toLocaleString()}</span>
+          <Stat label="Z fundamentami">
+            <span className="num">{counts.with_fundamentals.toLocaleString('pl-PL')}</span>
           </Stat>
-          <Stat label="With prices">
-            <span className="num">{counts.with_quotes.toLocaleString()}</span>
+          <Stat label="Z notowaniami">
+            <span className="num">{counts.with_quotes.toLocaleString('pl-PL')}</span>
           </Stat>
-          <Stat label="Screenable">
-            <span className="num">{counts.screenable.toLocaleString()}</span>
+          <Stat label="Dostępne w skanerze">
+            <span className="num">{counts.screenable.toLocaleString('pl-PL')}</span>
           </Stat>
         </div>
         {counts.companies === 0 && (
           <div className="mt-3">
-            <Empty title="No data imported yet">
-              Start with the SEC company universe, then import fundamentals, in <Link to="/data-sources" className="text-accent underline">Data Sources</Link>.
+            <Empty title="Nie zaimportowano jeszcze danych">
+              Zacznij od listy spółek z SEC, a potem zaimportuj fundamenty w zakładce <Link to="/data-sources" className="text-accent underline">Źródła danych</Link>.
             </Empty>
           </div>
         )}
       </Panel>
 
       <div className="grid gap-3 lg:grid-cols-3">
-        <Unavailable what="Major global indices" reason={data.unavailable.indices!} />
-        <Unavailable what="Upcoming earnings" reason={data.unavailable.earningsCalendar!} />
-        <Unavailable what="Market news" reason={data.unavailable.marketNews!} />
+        <Unavailable what="Główne indeksy światowe" reason={data.unavailable.indices!} />
+        <Unavailable what="Nadchodzące wyniki" reason={data.unavailable.earningsCalendar!} />
+        <Unavailable what="Wiadomości rynkowe" reason={data.unavailable.marketNews!} />
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <Panel dense title="Sectors" subtitle="Aggregated from screenable companies. Performance is the unweighted mean, shown only with ≥5 companies with price history.">
+        <Panel dense title="Sektory" subtitle="Agregacja spółek dostępnych w skanerze. Zmiana kursu to średnia nieważona, pokazywana tylko przy ≥5 spółkach z historią cen.">
           {data.sectors.length === 0 ? (
             <div className="p-3">
-              <Empty>Sector classification comes from company profiles (FMP). SEC provides SIC industries only.</Empty>
+              <Empty>Podział na sektory pochodzi z profili spółek (FMP). SEC podaje tylko branże SIC.</Empty>
             </div>
           ) : (
             <table className="dt">
               <thead>
                 <tr>
-                  <th>Sector</th>
-                  <th className="r">Companies</th>
-                  <th className="r">Market cap</th>
+                  <th>Sektor</th>
+                  <th className="r">Spółki</th>
+                  <th className="r">Kapitalizacja</th>
                   <th className="r">1M</th>
                   <th className="r">3M</th>
                 </tr>
@@ -85,8 +86,8 @@ export default function Overview() {
                     <td>{s.sector}</td>
                     <td className="r num">{s.n}</td>
                     <td className="r"><Num value={s.market_cap} unit="money" /></td>
-                    <td className="r"><Num value={s.n_perf >= 5 ? s.perf1m : null} unit="pct" signed reason="fewer than 5 companies with price history" /></td>
-                    <td className="r"><Num value={s.n_perf >= 5 ? s.perf3m : null} unit="pct" signed reason="fewer than 5 companies with price history" /></td>
+                    <td className="r"><Num value={s.n_perf >= 5 ? s.perf1m : null} unit="pct" signed reason="mniej niż 5 spółek z historią cen" /></td>
+                    <td className="r"><Num value={s.n_perf >= 5 ? s.perf3m : null} unit="pct" signed reason="mniej niż 5 spółek z historią cen" /></td>
                   </tr>
                 ))}
               </tbody>
@@ -94,22 +95,22 @@ export default function Overview() {
           )}
           {strongest.length > 0 && (
             <div className="flex flex-wrap gap-4 border-t border-line p-3 text-xs">
-              <span>Strongest 1M: {strongest.map((s) => s.sector).join(', ')}</span>
-              <span>Weakest 1M: {weakest.map((s) => s.sector).join(', ')}</span>
+              <span>Najmocniejsze (1M): {strongest.map((s) => s.sector).join(', ')}</span>
+              <span>Najsłabsze (1M): {weakest.map((s) => s.sector).join(', ')}</span>
             </div>
           )}
         </Panel>
 
-        <Panel title="Latest growth signals" actions={<Link to="/radar" className="text-2xs text-accent">All signals →</Link>}>
+        <Panel title="Najnowsze sygnały wzrostu" actions={<Link to="/radar" className="text-2xs text-accent">Wszystkie sygnały →</Link>}>
           {data.signals.length === 0 ? (
-            <Empty>No signals detected yet.</Empty>
+            <Empty>Nie wykryto jeszcze sygnałów.</Empty>
           ) : (
             <ul className="divide-y divide-line">
               {data.signals.slice(0, 12).map((s) => (
                 <li key={s.id} className="flex items-start gap-2 py-1.5 text-xs">
                   <Link to={`/company/${s.symbol}`} className="num w-14 shrink-0 font-semibold text-accent">{s.symbol}</Link>
                   <div className="min-w-0">
-                    <Badge tone={s.polarity === 'warning' ? 'warn' : 'pos'}>{s.signal_type.replace(/_/g, ' ')}</Badge>
+                    <Badge tone={s.polarity === 'warning' ? 'warn' : 'pos'}>{SIGNAL_PL[s.signal_type] ?? s.signal_type}</Badge>
                     <p className="mt-0.5 truncate text-muted" title={s.explanation}>{s.explanation}</p>
                   </div>
                 </li>
@@ -119,12 +120,12 @@ export default function Overview() {
         </Panel>
       </div>
 
-      <Panel dense title="Recent reports filed (10-K / 10-Q / 8-K)">
+      <Panel dense title="Ostatnio złożone raporty (10-K / 10-Q / 8-K)">
         {data.recentFilings.length === 0 ? (
-          <div className="p-3"><Empty>No filings imported.</Empty></div>
+          <div className="p-3"><Empty>Brak zaimportowanych raportów.</Empty></div>
         ) : (
           <table className="dt">
-            <thead><tr><th>Filed</th><th>Ticker</th><th>Company</th><th>Form</th></tr></thead>
+            <thead><tr><th>Złożono</th><th>Ticker</th><th>Spółka</th><th>Formularz</th></tr></thead>
             <tbody>
               {data.recentFilings.map((f) => (
                 <tr key={f.url}>

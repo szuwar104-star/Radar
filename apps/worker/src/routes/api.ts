@@ -27,7 +27,7 @@ api.onError((err, c) => {
   if (err instanceof ScreenerValidationError || err instanceof DcfInputError) return c.json({ error: err.message }, 400);
   if (err instanceof BudgetExceededError) return c.json({ error: err.message }, 402);
   console.error(err);
-  return c.json({ error: 'Internal error' }, 500);
+  return c.json({ error: 'Błąd wewnętrzny serwera' }, 500);
 });
 
 async function resolveCompany(db: D1Database, idOrSymbol: string): Promise<{ id: number; cik: string | null; symbol: string | null; security_id: number | null }> {
@@ -35,7 +35,7 @@ async function resolveCompany(db: D1Database, idOrSymbol: string): Promise<{ id:
   const row = id
     ? await db.prepare(`SELECT c.id, c.cik, s.symbol, s.id AS security_id FROM companies c LEFT JOIN securities s ON s.company_id = c.id AND s.is_primary = 1 WHERE c.id = ?1`).bind(id).first()
     : await db.prepare(`SELECT c.id, c.cik, s.symbol, s.id AS security_id FROM securities s JOIN companies c ON c.id = s.company_id WHERE s.symbol = ?1 ORDER BY s.is_primary DESC LIMIT 1`).bind(idOrSymbol.toUpperCase().slice(0, 16)).first();
-  if (!row) throw new HttpError(404, 'Company not found');
+  if (!row) throw new HttpError(404, 'Nie znaleziono spółki');
   return row as { id: number; cik: string | null; symbol: string | null; security_id: number | null };
 }
 
@@ -61,9 +61,9 @@ api.get('/overview', async (c) => {
     recentFilings: filings.results,
     freshness,
     unavailable: {
-      indices: 'Index levels require a provider with index data; not available on the configured free plans.',
-      earningsCalendar: 'Earnings calendar endpoint not yet integrated (Finnhub /calendar/earnings to be verified on free plan).',
-      marketNews: 'General market news not yet integrated; company news is shown on company pages.',
+      indices: 'Notowania indeksów wymagają dostawcy z danymi indeksowymi; nie są dostępne w skonfigurowanych darmowych planach.',
+      earningsCalendar: 'Kalendarz wyników nie jest jeszcze podłączony (Finnhub /calendar/earnings wymaga sprawdzenia w darmowym planie).',
+      marketNews: 'Ogólne wiadomości rynkowe nie są jeszcze podłączone; wiadomości o spółkach są na stronach spółek.',
     },
   });
 });
@@ -92,7 +92,7 @@ api.post('/screener/export', async (c) => {
     if (results.length < q.pageSize) break;
   }
   return new Response(toCsv(all, columns), {
-    headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="equity-radar-screen-${new Date().toISOString().slice(0, 10)}.csv"` },
+    headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="equity-radar-skan-${new Date().toISOString().slice(0, 10)}.csv"` },
   });
 });
 
@@ -104,7 +104,7 @@ api.get('/screens', async (c) => {
 api.post('/screens', async (c) => {
   const body = (await c.req.json()) as { name?: string; query?: unknown };
   const name = String(body.name ?? '').trim().slice(0, 80);
-  if (!name) throw new HttpError(400, 'Name required');
+  if (!name) throw new HttpError(400, 'Podaj nazwę');
   const q = validateQuery(body.query);
   const r = await c.env.DB.prepare(
     `INSERT INTO saved_screens (owner, name, query_json) VALUES (?1, ?2, ?3) ON CONFLICT(owner, name) DO UPDATE SET query_json = excluded.query_json, updated_at = datetime('now') RETURNING id`,
@@ -197,13 +197,13 @@ api.get('/companies/:id/valuation', async (c) => {
        FROM screener_rows r WHERE r.industry = (SELECT industry FROM companies WHERE id = ?1) AND r.company_id != ?1 AND r.market_cap IS NOT NULL
        ORDER BY ABS(r.market_cap - COALESCE((SELECT market_cap FROM screener_rows WHERE company_id = ?1), r.market_cap)) LIMIT 12`,
   ).bind(co.id).all();
-  return c.json({ scenarios, results: { bear: run(scenarios.bear), base: run(scenarios.base), bull: run(scenarios.bull) }, peers: peers.results, disclaimer: 'Model outputs depend entirely on the assumptions shown. They are not price targets or recommendations.' });
+  return c.json({ scenarios, results: { bear: run(scenarios.bear), base: run(scenarios.base), bull: run(scenarios.bull) }, peers: peers.results, disclaimer: 'Wyniki modelu zależą wyłącznie od pokazanych założeń. Nie są cenami docelowymi ani rekomendacjami.' });
 });
 
 api.post('/dcf', async (c) => {
   const a = (await c.req.json()) as DcfAssumptions;
   for (const k of ['baseRevenue', 'growthStart', 'growthEnd', 'fcfMarginStart', 'fcfMarginEnd', 'discountRate', 'terminalGrowth', 'horizonYears', 'netDebt', 'sharesOutstanding'] as const) {
-    if (typeof a[k] !== 'number' || !Number.isFinite(a[k])) throw new HttpError(400, `${k} must be a number`);
+    if (typeof a[k] !== 'number' || !Number.isFinite(a[k])) throw new HttpError(400, `${k} musi być liczbą`);
   }
   return c.json(runDcf(a));
 });
@@ -252,7 +252,7 @@ api.get('/themes', async (c) => {
 
 api.get('/themes/:slug', async (c) => {
   const t = await c.env.DB.prepare(`SELECT * FROM thematic_categories WHERE slug = ?1`).bind(c.req.param('slug')).first<{ id: number }>();
-  if (!t) throw new HttpError(404, 'Theme not found');
+  if (!t) throw new HttpError(404, 'Nie znaleziono tematu');
   const { results } = await c.env.DB.prepare(
     `SELECT e.*, r.symbol, r.name, r.market_cap, r.revenue_growth_yoy, r.gross_margin, r.ev_to_sales, r.growth_score, r.quality_score
        FROM company_theme_exposures e JOIN screener_rows r ON r.company_id = e.company_id WHERE e.theme_id = ?1 ORDER BY e.status = 'verified' DESC, r.market_cap`,
@@ -262,9 +262,9 @@ api.get('/themes/:slug', async (c) => {
 
 api.post('/themes/:slug/exposures', async (c) => {
   const t = await c.env.DB.prepare(`SELECT id FROM thematic_categories WHERE slug = ?1`).bind(c.req.param('slug')).first<{ id: number }>();
-  if (!t) throw new HttpError(404, 'Theme not found');
+  if (!t) throw new HttpError(404, 'Nie znaleziono tematu');
   const b = (await c.req.json()) as { companyId?: number; segment?: string; exposure?: string; evidence?: string; evidenceSource?: string; status?: string };
-  if (!b.companyId || !b.evidence?.trim() || !b.evidenceSource?.trim()) throw new HttpError(400, 'companyId, evidence and evidenceSource are required — exposure must be backed by evidence');
+  if (!b.companyId || !b.evidence?.trim() || !b.evidenceSource?.trim()) throw new HttpError(400, 'Wymagane są companyId, evidence i evidenceSource — powiązanie z tematem musi mieć udokumentowane dowody');
   const exposure = ['candidate', 'low', 'medium', 'high'].includes(b.exposure ?? '') ? b.exposure : 'candidate';
   const status = ['candidate', 'verified', 'rejected'].includes(b.status ?? '') ? b.status : 'candidate';
   await c.env.DB.prepare(
@@ -293,9 +293,9 @@ api.get('/watchlists', async (c) => {
 api.post('/watchlists', async (c) => {
   const { name } = (await c.req.json()) as { name?: string };
   const n = String(name ?? '').trim().slice(0, 80);
-  if (!n) throw new HttpError(400, 'Name required');
+  if (!n) throw new HttpError(400, 'Podaj nazwę');
   const r = await c.env.DB.prepare(`INSERT INTO watchlists (owner, name) VALUES (?1, ?2) RETURNING id`).bind(c.get('owner'), n).first().catch(() => {
-    throw new HttpError(409, 'A watchlist with this name exists');
+    throw new HttpError(409, 'Lista obserwowanych o tej nazwie już istnieje');
   });
   return c.json(r);
 });
@@ -307,7 +307,7 @@ api.delete('/watchlists/:id', async (c) => {
 
 async function ownWatchlist(c: { env: Env; get: (k: 'owner') => string }, id: number | null) {
   const w = id ? await c.env.DB.prepare(`SELECT id FROM watchlists WHERE id = ?1 AND owner = ?2`).bind(id, c.get('owner')).first() : null;
-  if (!w) throw new HttpError(404, 'Watchlist not found');
+  if (!w) throw new HttpError(404, 'Nie znaleziono listy obserwowanych');
 }
 
 api.put('/watchlists/:id/items/:companyId', async (c) => {
@@ -345,8 +345,8 @@ api.get('/portfolio', async (c) => {
 
 api.post('/portfolio', async (c) => {
   const b = (await c.req.json()) as { companyId?: number; shares?: number; costBasis?: number | null; currency?: string; openedAt?: string; notes?: string };
-  if (!b.companyId || typeof b.shares !== 'number' || !Number.isFinite(b.shares) || b.shares <= 0) throw new HttpError(400, 'companyId and positive shares required');
-  if (b.costBasis !== undefined && b.costBasis !== null && (!Number.isFinite(b.costBasis) || b.costBasis < 0)) throw new HttpError(400, 'costBasis must be a non-negative number');
+  if (!b.companyId || typeof b.shares !== 'number' || !Number.isFinite(b.shares) || b.shares <= 0) throw new HttpError(400, 'Wymagane są companyId i dodatnia liczba akcji');
+  if (b.costBasis !== undefined && b.costBasis !== null && (!Number.isFinite(b.costBasis) || b.costBasis < 0)) throw new HttpError(400, 'Cena zakupu musi być liczbą nieujemną');
   const r = await c.env.DB.prepare(`INSERT INTO portfolio_positions (owner, company_id, shares, cost_basis, currency, opened_at, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id`)
     .bind(c.get('owner'), b.companyId, b.shares, b.costBasis ?? null, (b.currency ?? 'USD').slice(0, 3).toUpperCase(), b.openedAt?.slice(0, 10) ?? null, b.notes?.slice(0, 2000) ?? null)
     .first();
@@ -373,12 +373,12 @@ api.get('/alerts', async (c) => {
 
 api.post('/alerts', async (c) => {
   const b = (await c.req.json()) as { companyId?: number; watchlistId?: number; ruleType?: string; params?: Record<string, unknown> };
-  if (!RULE_TYPES.includes(b.ruleType ?? '')) throw new HttpError(400, `ruleType must be one of ${RULE_TYPES.join(', ')}`);
-  if (!b.companyId && !b.watchlistId) throw new HttpError(400, 'companyId or watchlistId required');
+  if (!RULE_TYPES.includes(b.ruleType ?? '')) throw new HttpError(400, `ruleType musi być jednym z: ${RULE_TYPES.join(', ')}`);
+  if (!b.companyId && !b.watchlistId) throw new HttpError(400, 'Wymagane companyId lub watchlistId');
   if (b.watchlistId) await ownWatchlist(c, b.watchlistId);
   const params = b.params ?? {};
-  if ((b.ruleType === 'metric_threshold' || b.ruleType === 'metric_change') && !(METRIC_KEYS as readonly string[]).includes(String(params.metric))) throw new HttpError(400, 'Unknown metric');
-  if (b.ruleType === 'metric_threshold' && (!['gt', 'lt'].includes(String(params.op)) || !Number.isFinite(Number(params.value)))) throw new HttpError(400, 'op (gt|lt) and numeric value required');
+  if ((b.ruleType === 'metric_threshold' || b.ruleType === 'metric_change') && !(METRIC_KEYS as readonly string[]).includes(String(params.metric))) throw new HttpError(400, 'Nieznany wskaźnik');
+  if (b.ruleType === 'metric_threshold' && (!['gt', 'lt'].includes(String(params.op)) || !Number.isFinite(Number(params.value)))) throw new HttpError(400, 'Wymagany operator (gt|lt) i wartość liczbowa');
   const r = await c.env.DB.prepare(`INSERT INTO alerts (owner, company_id, watchlist_id, rule_type, params_json) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id`)
     .bind(c.get('owner'), b.companyId ?? null, b.watchlistId ?? null, b.ruleType, JSON.stringify(params))
     .first();
@@ -416,21 +416,21 @@ api.get('/research', async (c) => {
 
 api.post('/research', async (c) => {
   const { companyId, force } = (await c.req.json()) as { companyId?: number; force?: boolean };
-  if (!companyId) throw new HttpError(400, 'companyId required');
-  if (!c.env.ANTHROPIC_API_KEY) throw new HttpError(503, 'Claude API key is not configured on the server (ANTHROPIC_API_KEY).');
+  if (!companyId) throw new HttpError(400, 'Wymagane companyId');
+  if (!c.env.ANTHROPIC_API_KEY) throw new HttpError(503, 'Klucz API Claude nie jest skonfigurowany na serwerze (ANTHROPIC_API_KEY).');
   return c.json(await requestReport(c.env, companyId, Boolean(force)));
 });
 
 api.get('/research/:id', async (c) => {
   const r = await c.env.DB.prepare(`SELECT * FROM ai_research_reports WHERE id = ?1`).bind(intParam(c.req.param('id'))).first<{ report_r2_key: string | null }>();
-  if (!r) throw new HttpError(404, 'Report not found');
+  if (!r) throw new HttpError(404, 'Nie znaleziono raportu');
   const obj = r.report_r2_key ? await c.env.BUCKET.get(r.report_r2_key) : null;
   return c.json({ meta: r, report: obj ? JSON.parse(await obj.text()) : null });
 });
 
 // ------------------------------------------------------------------ settings & admin
 
-const EDITABLE_SETTINGS = ['ai.monthly_budget_usd', 'ai.model', 'ai.max_output_tokens', 'sync.fundamentals_per_day', 'sync.eod_quotes_per_day'];
+const EDITABLE_SETTINGS = ['ai.monthly_budget_usd', 'ai.model', 'ai.report_language', 'ai.max_output_tokens', 'sync.fundamentals_per_day', 'sync.eod_quotes_per_day'];
 
 api.get('/settings', async (c) => {
   const { results } = await c.env.DB.prepare(`SELECT key, value, updated_at FROM settings`).all();
@@ -443,8 +443,10 @@ api.put('/settings', async (c) => {
     .filter(([k]) => EDITABLE_SETTINGS.includes(k))
     .map(([k, v]) => {
       const s = String(v).slice(0, 100);
-      if (k !== 'ai.model' && !Number.isFinite(Number(s))) throw new HttpError(400, `${k} must be numeric`);
-      if (k === 'ai.model' && !/^claude-[a-z0-9.-]+$/.test(s)) throw new HttpError(400, 'Invalid model identifier');
+      if (k === 'ai.report_language') {
+        if (!['pl', 'en'].includes(s)) throw new HttpError(400, 'Język raportu: pl lub en');
+      } else if (k !== 'ai.model' && !Number.isFinite(Number(s))) throw new HttpError(400, `${k} musi być liczbą`);
+      if (k === 'ai.model' && !/^claude-[a-z0-9.-]+$/.test(s)) throw new HttpError(400, 'Nieprawidłowy identyfikator modelu');
       return c.env.DB.prepare(`INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`).bind(k, s);
     });
   if (stmts.length) await c.env.DB.batch(stmts);
@@ -469,7 +471,7 @@ api.get('/admin/status', async (c) => {
     jobs: jobs.results,
     errors: errors.results,
     aiUsage: ai.results,
-    queueNote: 'Cloudflare Queues backlog metrics are available in the Cloudflare dashboard; job progress here is tracked in D1.',
+    queueNote: 'Stan zaległości w kolejkach Cloudflare widać w panelu Cloudflare; postęp zadań poniżej jest zapisywany w D1.',
   });
 });
 

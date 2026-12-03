@@ -5,16 +5,16 @@ import { api } from '../lib/api';
 import { cx } from './ui';
 
 const NAV = [
-  ['/', 'Overview'],
-  ['/screener', 'Stock Screener'],
-  ['/radar', 'Growth Radar'],
-  ['/themes', 'Themes'],
-  ['/research', 'AI Research'],
-  ['/watchlists', 'Watchlists'],
-  ['/portfolio', 'Portfolio'],
-  ['/alerts', 'Alerts'],
-  ['/data-sources', 'Data Sources'],
-  ['/settings', 'Settings'],
+  ['/', 'Przegląd rynku'],
+  ['/screener', 'Skaner akcji'],
+  ['/radar', 'Radar wzrostu'],
+  ['/themes', 'Tematy'],
+  ['/research', 'Analizy AI'],
+  ['/watchlists', 'Obserwowane'],
+  ['/portfolio', 'Portfel'],
+  ['/alerts', 'Alerty'],
+  ['/data-sources', 'Źródła danych'],
+  ['/settings', 'Ustawienia'],
 ] as const;
 
 function useOnline() {
@@ -78,20 +78,20 @@ function Search() {
         onKeyDown={(e) => {
           if (e.key === 'Enter' && data?.results[0]) go(data.results[0].symbol);
         }}
-        placeholder="Search ticker or company  ( / )"
-        aria-label="Search companies"
+        placeholder="Szukaj tickera lub spółki  ( / )"
+        aria-label="Szukaj spółek"
         className="h-7 w-full rounded border border-line-strong bg-panel-2 px-2 text-xs placeholder:text-faint focus:border-accent focus:outline-none"
       />
       {open && q && data && (
         <ul className="absolute z-30 mt-1 max-h-80 w-full overflow-auto rounded border border-line-strong bg-panel shadow-lg">
-          {data.results.length === 0 && <li className="px-2 py-2 text-xs text-faint">No matches in the imported universe</li>}
+          {data.results.length === 0 && <li className="px-2 py-2 text-xs text-faint">Brak wyników wśród zaimportowanych spółek</li>}
           {data.results.map((r) => (
             <li key={`${r.symbol}-${r.exchange}`}>
               <button onMouseDown={() => go(r.symbol)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-xs hover:bg-panel-2">
                 <span className="num w-14 shrink-0 font-semibold">{r.symbol}</span>
                 <span className="truncate">{r.name}</span>
                 <span className="ml-auto shrink-0 text-2xs text-faint">{r.exchange ?? ''}</span>
-                {!r.has_fundamentals && <span className="shrink-0 text-2xs text-warn" title="Fundamentals not yet imported">no data</span>}
+                {!r.has_fundamentals && <span className="shrink-0 text-2xs text-warn" title="Fundamenty jeszcze nie zaimportowane">brak danych</span>}
               </button>
             </li>
           ))}
@@ -118,7 +118,7 @@ export function Layout() {
           </svg>
           <span className="text-[13px] font-semibold tracking-tight">EQUITY RADAR</span>
         </div>
-        <nav className="flex flex-col gap-px p-2" aria-label="Main">
+        <nav className="flex flex-col gap-px p-2" aria-label="Menu główne">
           {NAV.map(([to, label]) => (
             <NavLink
               key={to}
@@ -132,13 +132,13 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="absolute bottom-0 w-full border-t border-line p-3 text-2xs leading-snug text-faint">Research tool. Not investment advice. Scores describe data, not future returns.</div>
+        <div className="absolute bottom-0 w-full border-t border-line p-3 text-2xs leading-snug text-faint">Narzędzie analityczne. To nie jest doradztwo inwestycyjne. Oceny opisują dane, nie przyszłe stopy zwrotu.</div>
       </aside>
       {menu && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setMenu(false)} />}
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
-          <button className="md:hidden" onClick={() => setMenu(true)} aria-label="Open menu">
+          <button className="md:hidden" onClick={() => setMenu(true)} aria-label="Otwórz menu">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M4 6h16M4 12h16M4 18h16" />
             </svg>
@@ -147,9 +147,9 @@ export function Layout() {
           <div className="ml-auto flex items-center gap-3">
             <span className={cx('flex items-center gap-1.5 text-2xs', online ? 'text-faint' : 'text-warn')} role="status">
               <span className={cx('h-1.5 w-1.5 rounded-full', online ? 'bg-pos' : 'bg-warn')} />
-              {online ? 'Online' : 'Offline — data may be stale'}
+              {online ? 'Online' : 'Offline — dane mogą być nieaktualne'}
             </span>
-            <button onClick={toggleTheme} className="text-muted hover:text-fg" aria-label="Toggle colour theme" title="Toggle theme">
+            <button onClick={toggleTheme} className="text-muted hover:text-fg" aria-label="Przełącz motyw kolorów" title="Przełącz motyw">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" />
               </svg>

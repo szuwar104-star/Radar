@@ -264,23 +264,23 @@ export function checkPeriods(periods: FinancialPeriod[]): QualityIssue[] {
   const qs = periods.filter((p) => p.periodType === 'Q').sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
   for (const p of periods) {
     const key = `${p.periodType}|${p.periodEnd}`;
-    if (seen.has(key)) issues.push({ periodEnd: p.periodEnd, checkType: 'duplicate', severity: 'error', field: null, message: `Duplicate ${p.periodType} period ${p.periodEnd}` });
+    if (seen.has(key)) issues.push({ periodEnd: p.periodEnd, checkType: 'duplicate', severity: 'error', field: null, message: `Zdublowany okres ${p.periodType} ${p.periodEnd}` });
     seen.add(key);
     const { revenue, grossProfit, costOfRevenue } = p.income;
-    if (revenue !== null && revenue < 0) issues.push({ periodEnd: p.periodEnd, checkType: 'implausible', severity: 'warning', field: 'income.revenue', message: 'Negative revenue' });
+    if (revenue !== null && revenue < 0) issues.push({ periodEnd: p.periodEnd, checkType: 'implausible', severity: 'warning', field: 'income.revenue', message: 'Ujemne przychody' });
     if (revenue !== null && grossProfit !== null && revenue > 0 && grossProfit > revenue * 1.001)
-      issues.push({ periodEnd: p.periodEnd, checkType: 'implausible', severity: 'warning', field: 'income.grossProfit', message: 'Gross profit exceeds revenue' });
+      issues.push({ periodEnd: p.periodEnd, checkType: 'implausible', severity: 'warning', field: 'income.grossProfit', message: 'Zysk brutto wyższy niż przychody' });
     if (revenue !== null && grossProfit !== null && costOfRevenue !== null && Math.abs(revenue - costOfRevenue - grossProfit) > Math.abs(revenue) * 0.02)
-      issues.push({ periodEnd: p.periodEnd, checkType: 'implausible', severity: 'info', field: 'income.grossProfit', message: 'Revenue − cost of revenue ≠ gross profit (>2%)' });
-    if (p.restated) issues.push({ periodEnd: p.periodEnd, checkType: 'restated', severity: 'info', field: null, message: 'A later filing reported different values for this period; latest values used.' });
-    if (p.derivedFields.length) issues.push({ periodEnd: p.periodEnd, checkType: 'derived', severity: 'info', field: null, message: `Derived fields: ${p.derivedFields.join(', ')}` });
-    if (revenue === null && p.income.netIncome === null) issues.push({ periodEnd: p.periodEnd, checkType: 'missing', severity: 'warning', field: null, message: 'Neither revenue nor net income reported' });
+      issues.push({ periodEnd: p.periodEnd, checkType: 'implausible', severity: 'info', field: 'income.grossProfit', message: 'Przychody − koszt sprzedaży ≠ zysk brutto (różnica >2%)' });
+    if (p.restated) issues.push({ periodEnd: p.periodEnd, checkType: 'restated', severity: 'info', field: null, message: 'Późniejszy raport podał inne wartości za ten okres (korekta); użyto najnowszych.' });
+    if (p.derivedFields.length) issues.push({ periodEnd: p.periodEnd, checkType: 'derived', severity: 'info', field: null, message: `Pola wyliczone: ${p.derivedFields.join(', ')}` });
+    if (revenue === null && p.income.netIncome === null) issues.push({ periodEnd: p.periodEnd, checkType: 'missing', severity: 'warning', field: null, message: 'Brak zarówno przychodów, jak i zysku netto' });
   }
   for (let i = 1; i < qs.length; i++) {
     const a = qs[i - 1]!.income.sharesDilutedWeighted;
     const b = qs[i]!.income.sharesDilutedWeighted;
     if (a && b && (b / a > 1.5 || b / a < 0.5))
-      issues.push({ periodEnd: qs[i]!.periodEnd, checkType: 'shares', severity: 'warning', field: 'income.sharesDilutedWeighted', message: `Share count changed ${((b / a - 1) * 100).toFixed(0)}% quarter over quarter — possible split, unit error or major issuance`, details: { previous: a, current: b } });
+      issues.push({ periodEnd: qs[i]!.periodEnd, checkType: 'shares', severity: 'warning', field: 'income.sharesDilutedWeighted', message: `Liczba akcji zmieniła się o ${((b / a - 1) * 100).toFixed(0)}% kw/kw — możliwy split, błąd jednostek lub duża emisja`, details: { previous: a, current: b } });
   }
   return issues;
 }
@@ -297,7 +297,7 @@ export function compareProviders(a: FinancialPeriod[], b: FinancialPeriod[], tol
     const pb = b.find((p) => p.periodType === 'FY' && Math.abs(Date.parse(p.periodEnd) - Date.parse(pa.periodEnd)) < 10 * 86_400_000);
     if (!pb) continue;
     if (pa.currency !== pb.currency) {
-      issues.push({ periodEnd: pa.periodEnd, checkType: 'currency', severity: 'warning', field: null, message: `Currency differs: ${pa.provider}=${pa.currency}, ${pb.provider}=${pb.currency}` });
+      issues.push({ periodEnd: pa.periodEnd, checkType: 'currency', severity: 'warning', field: null, message: `Różne waluty: ${pa.provider}=${pa.currency}, ${pb.provider}=${pb.currency}` });
       continue;
     }
     for (const [field, get] of fields) {
@@ -311,7 +311,7 @@ export function compareProviders(a: FinancialPeriod[], b: FinancialPeriod[], tol
           checkType: 'provider_conflict',
           severity: 'warning',
           field,
-          message: `${field} differs by ${((Math.abs(va - vb) / denom) * 100).toFixed(1)}% between ${pa.provider} and ${pb.provider}. SEC value is used (documented rule: regulatory filing takes precedence).`,
+          message: `${field} różni się o ${((Math.abs(va - vb) / denom) * 100).toFixed(1).replace('.', ',')}% między ${pa.provider} a ${pb.provider}. Używamy wartości z SEC (udokumentowana zasada: pierwszeństwo ma raport złożony do regulatora).`,
           details: { [pa.provider]: va, [pb.provider]: vb },
         });
       }

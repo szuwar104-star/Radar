@@ -19,6 +19,8 @@ interface AlertRow {
   last_evaluated_at: string | null;
 }
 
+const SCORE_PL: Record<string, string> = { growth: 'wzrost', quality: 'jakość', valuation: 'wycena', risk: 'ryzyko', composite: 'priorytet' };
+
 export async function evaluateAlerts(env: Env): Promise<number> {
   const db = env.DB;
   const { results: alerts } = await db.prepare(`SELECT * FROM alerts WHERE enabled = 1`).all<AlertRow>();
@@ -39,7 +41,7 @@ export async function evaluateAlerts(env: Env): Promise<number> {
         const v = Number(params.value);
         const hit = params.op === 'lt' ? m.value < v : m.value > v;
         const unit = FIELD_BY_KEY.get(metric)?.unit ?? 'number';
-        if (hit) events.push({ companyId: cid, key: `${metric}|${m.period_end}`, message: `${FIELD_BY_KEY.get(metric)?.label ?? metric} is ${fmtByUnit(m.value, unit)} (${params.op === 'lt' ? '<' : '>'} ${fmtByUnit(v, unit)}) for period ending ${m.period_end}`, payload: { value: m.value } });
+        if (hit) events.push({ companyId: cid, key: `${metric}|${m.period_end}`, message: `${FIELD_BY_KEY.get(metric)?.label ?? metric}: ${fmtByUnit(m.value, unit)} (${params.op === 'lt' ? '<' : '>'} ${fmtByUnit(v, unit)}) za okres kończący się ${m.period_end}`, payload: { value: m.value } });
       } else if (a.rule_type === 'signal') {
         const types = Array.isArray(params.signalTypes) ? (params.signalTypes as string[]) : null;
         const { results } = await db.prepare(`SELECT id, signal_type, explanation, period_end FROM growth_signals WHERE company_id = ?1 AND detected_at > ?2`).bind(cid, since).all<{ id: number; signal_type: string; explanation: string; period_end: string }>();
@@ -47,13 +49,13 @@ export async function evaluateAlerts(env: Env): Promise<number> {
       } else if (a.rule_type === 'new_filing') {
         const forms = Array.isArray(params.forms) ? (params.forms as string[]) : ['10-K', '10-Q', '8-K'];
         const { results } = await db.prepare(`SELECT accession, form, filed_at, url FROM company_filings WHERE company_id = ?1 AND filed_at > ?2`).bind(cid, since.slice(0, 10)).all<{ accession: string; form: string; filed_at: string; url: string }>();
-        for (const f of results) if (forms.includes(f.form)) events.push({ companyId: cid, key: `filing|${f.accession}`, message: `New ${f.form} filed ${f.filed_at}`, payload: f });
+        for (const f of results) if (forms.includes(f.form)) events.push({ companyId: cid, key: `filing|${f.accession}`, message: `Nowy raport ${f.form} złożony ${f.filed_at}`, payload: f });
       } else if (a.rule_type === 'score_change') {
         const t = String(params.scoreType);
         const { results } = await db.prepare(`SELECT day, value FROM score_history WHERE company_id = ?1 AND score_type = ?2 ORDER BY day DESC LIMIT 2`).bind(cid, t).all<{ day: string; value: number | null }>();
         const [now, prev] = results;
         if (now?.value != null && prev?.value != null && Math.abs(now.value - prev.value) >= Number(params.minChange ?? 10))
-          events.push({ companyId: cid, key: `score|${t}|${now.day}`, message: `${t} score changed from ${prev.value} to ${now.value}`, payload: { prev, now } });
+          events.push({ companyId: cid, key: `score|${t}|${now.day}`, message: `Ocena (${SCORE_PL[t] ?? t}) zmieniła się z ${prev.value} na ${now.value}`, payload: { prev, now } });
       } else if (a.rule_type === 'metric_change') {
         const metric = String(params.metric);
         const field = FIELD_BY_KEY.get(metric);
@@ -64,7 +66,7 @@ export async function evaluateAlerts(env: Env): Promise<number> {
         if (m?.value == null) continue;
         const prev = state[String(cid)];
         if (prev !== undefined && Math.abs(m.value - prev) >= Number(params.minChange))
-          events.push({ companyId: cid, key: `${metric}|${m.value}`, message: `${field.label} moved from ${fmtByUnit(prev, field.unit)} to ${fmtByUnit(m.value, field.unit)}`, payload: { prev, now: m.value } });
+          events.push({ companyId: cid, key: `${metric}|${m.value}`, message: `${field.label}: zmiana z ${fmtByUnit(prev, field.unit)} na ${fmtByUnit(m.value, field.unit)}`, payload: { prev, now: m.value } });
         state[String(cid)] = m.value;
         params.state = state;
       }

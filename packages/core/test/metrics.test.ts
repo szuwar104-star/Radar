@@ -63,7 +63,7 @@ describe('computeMetrics', () => {
     const cost = 85 + 78 + 89 + 101;
     expect(m.grossMargin!.value).toBeCloseTo((rev - cost) / rev);
     expect(m.grossMargin!.basis).toBe('TTM');
-    expect(m.grossMargin!.method).toMatch(/grossProfit \/ revenue/);
+    expect(m.grossMargin!.method).toMatch(/zysk brutto \/ przychody/);
   });
 
   it('computes revenue growth YoY on TTM basis', () => {
@@ -93,7 +93,7 @@ describe('computeMetrics', () => {
   it('refuses market multiples when price currency differs from reporting currency', () => {
     const x = computeMetrics({ periods, quote: { price: 20, currency: 'EUR', asOf: '2024-11-29', provider: 'test' } });
     expect(x.marketCap!.value).toBeNull();
-    expect(x.marketCap!.reason).toMatch(/currency/);
+    expect(x.marketCap!.reason).toMatch(/waluta/);
   });
 
   it('refuses P/E for loss-making companies', () => {

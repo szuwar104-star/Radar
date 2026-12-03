@@ -33,7 +33,7 @@ export class SecProvider extends BaseProvider {
   }
 
   private async get<T>(url: string): Promise<T> {
-    if (!this.configured) throw new Error('SEC_USER_AGENT must be set to "AppName contact@email" (SEC fair-access policy)');
+    if (!this.configured) throw new Error('SEC_USER_AGENT musi mieć postać "NazwaAplikacji kontakt@email" (zasady fair access SEC)');
     const res = await providerFetch(this.env, url, {
       provider: this.id,
       minIntervalMs: 125,

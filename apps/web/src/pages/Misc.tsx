@@ -18,9 +18,9 @@ export function Login({ onDone }: { onDone: () => void }) {
     <div className="flex h-full items-center justify-center p-4">
       <form onSubmit={submit} className="w-full max-w-xs rounded-md border border-line bg-panel p-4">
         <div className="mb-3 text-sm font-semibold tracking-tight">EQUITY RADAR</div>
-        <label className="mb-1 block text-2xs uppercase tracking-wide text-faint" htmlFor="pw">Password</label>
+        <label className="mb-1 block text-2xs uppercase tracking-wide text-faint" htmlFor="pw">Hasło</label>
         <Input id="pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} className="mb-3 w-full" autoFocus />
-        <Button variant="primary" type="submit" disabled={!pw || login.isPending} className="w-full justify-center">Sign in</Button>
+        <Button variant="primary" type="submit" disabled={!pw || login.isPending} className="w-full justify-center">Zaloguj się</Button>
         {login.error && <div className="mt-3"><ErrorBox error={login.error} /></div>}
       </form>
     </div>
@@ -28,12 +28,15 @@ export function Login({ onDone }: { onDone: () => void }) {
 }
 
 const SETTING_LABELS: Record<string, string> = {
-  'ai.monthly_budget_usd': 'AI monthly budget (USD)',
-  'ai.model': 'Claude model identifier',
-  'ai.max_output_tokens': 'Max output tokens per report',
-  'sync.fundamentals_per_day': 'Fundamentals refreshed per day',
-  'sync.eod_quotes_per_day': 'End-of-day quotes per day',
+  'ai.monthly_budget_usd': 'Miesięczny budżet AI (USD)',
+  'ai.model': 'Identyfikator modelu Claude',
+  'ai.report_language': 'Język raportów AI (pl / en)',
+  'ai.max_output_tokens': 'Maks. tokenów odpowiedzi na raport',
+  'sync.fundamentals_per_day': 'Spółek odświeżanych dziennie (fundamenty)',
+  'sync.eod_quotes_per_day': 'Notowań na koniec dnia (dziennie)',
 };
+
+const CONFIG_PL: Record<string, string> = { auth: 'logowanie', secUserAgent: 'User-Agent dla SEC', anthropic: 'klucz Claude API', fmp: 'klucz FMP', finnhub: 'klucz Finnhub' };
 
 export function Settings() {
   const qc = useQueryClient();
@@ -46,8 +49,8 @@ export function Settings() {
   if (!data) return <Loading />;
   return (
     <div className="flex max-w-3xl flex-col gap-3">
-      <h1 className="text-base font-semibold">Settings</h1>
-      <Panel title="Application settings" actions={<Button variant="primary" disabled={!Object.keys(edits).length || save.isPending} onClick={() => save.mutate()}>Save</Button>}>
+      <h1 className="text-base font-semibold">Ustawienia</h1>
+      <Panel title="Ustawienia aplikacji" actions={<Button variant="primary" disabled={!Object.keys(edits).length || save.isPending} onClick={() => save.mutate()}>Zapisz</Button>}>
         <div className="grid gap-2">
           {data.editable.map((k) => {
             const cur = data.settings.find((s) => s.key === k)?.value ?? '';
@@ -61,17 +64,17 @@ export function Settings() {
         </div>
         {save.error && <div className="mt-2"><ErrorBox error={save.error} /></div>}
       </Panel>
-      <Panel title="Server configuration" subtitle="Secrets are stored as Cloudflare Worker secrets and never sent to the browser. Only their presence is shown.">
+      <Panel title="Konfiguracja serwera" subtitle="Klucze są przechowywane jako sekrety Cloudflare Worker i nigdy nie trafiają do przeglądarki. Pokazujemy tylko, czy są ustawione.">
         <div className="grid grid-cols-2 gap-1 text-xs sm:grid-cols-3">
           {Object.entries(health.data?.configured ?? {}).map(([k, v]) => (
-            <span key={k} className={v ? 'text-pos' : 'text-warn'}>{v ? '✓' : '✗'} {k}</span>
+            <span key={k} className={v ? 'text-pos' : 'text-warn'}>{v ? '✓' : '✗'} {CONFIG_PL[k] ?? k}</span>
           ))}
         </div>
       </Panel>
-      <Panel title="Session & display">
+      <Panel title="Sesja i wygląd">
         <div className="flex gap-2">
-          <Button onClick={toggleTheme}>Toggle dark / light</Button>
-          <Button variant="danger" onClick={() => logout.mutate()}>Sign out</Button>
+          <Button onClick={toggleTheme}>Przełącz tryb ciemny / jasny</Button>
+          <Button variant="danger" onClick={() => logout.mutate()}>Wyloguj</Button>
         </div>
       </Panel>
     </div>
@@ -88,13 +91,13 @@ export function Compare() {
   const cos = results.map((r) => r.data).filter((x): x is CompanyDetail => !!x);
   return (
     <div className="flex flex-col gap-3">
-      <h1 className="text-base font-semibold">Compare</h1>
+      <h1 className="text-base font-semibold">Porównanie</h1>
       <Panel dense>
         <div className="scroll-thin overflow-auto">
           <table className="dt">
             <thead>
               <tr>
-                <th>Metric</th>
+                <th>Wskaźnik</th>
                 {cos.map((c) => (
                   <th key={c.company.id} className="r">
                     <Link to={`/company/${c.securities[0]?.symbol}`} className="text-accent">{c.securities[0]?.symbol}</Link>
@@ -114,7 +117,7 @@ export function Compare() {
               ))}
               {(['growth', 'quality', 'valuation', 'risk'] as const).map((t) => (
                 <tr key={t}>
-                  <td className="text-muted">{t[0]!.toUpperCase() + t.slice(1)} score</td>
+                  <td className="text-muted">Ocena: {({ growth: 'wzrost', quality: 'jakość', valuation: 'wycena', risk: 'ryzyko' } as const)[t]}</td>
                   {cos.map((c) => <td key={c.company.id} className="r"><ScoreBar value={c.scores.find((s) => s.score_type === t)?.value ?? null} risk={t === 'risk'} /></td>)}
                 </tr>
               ))}
@@ -129,7 +132,7 @@ export function Compare() {
 export function NotFound() {
   return (
     <div className="p-6 text-sm">
-      Page not found. <Link to="/" className="text-accent">Back to overview</Link>
+      Nie znaleziono strony. <Link to="/" className="text-accent">Wróć do przeglądu</Link>
     </div>
   );
 }

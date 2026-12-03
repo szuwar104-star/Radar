@@ -49,12 +49,12 @@ export class DcfInputError extends Error {}
  */
 export function runDcf(a: DcfAssumptions): DcfResult {
   const warnings: string[] = [];
-  if (!(a.baseRevenue > 0)) throw new DcfInputError('Base revenue must be positive');
-  if (!(a.sharesOutstanding > 0)) throw new DcfInputError('Shares outstanding must be positive');
-  if (!(a.discountRate > a.terminalGrowth)) throw new DcfInputError('Discount rate must exceed terminal growth');
-  if (a.horizonYears < 3 || a.horizonYears > 20) throw new DcfInputError('Horizon must be 3–20 years');
-  if (a.terminalGrowth > 0.04) warnings.push('Terminal growth above 4% implies perpetual growth faster than most economies.');
-  if (a.discountRate < 0.06) warnings.push('Discount rate below 6% is unusually low for equities.');
+  if (!(a.baseRevenue > 0)) throw new DcfInputError('Przychody bazowe muszą być dodatnie');
+  if (!(a.sharesOutstanding > 0)) throw new DcfInputError('Liczba akcji musi być dodatnia');
+  if (!(a.discountRate > a.terminalGrowth)) throw new DcfInputError('Stopa dyskontowa musi być wyższa niż wzrost rezydualny');
+  if (a.horizonYears < 3 || a.horizonYears > 20) throw new DcfInputError('Horyzont prognozy musi wynosić 3–20 lat');
+  if (a.terminalGrowth > 0.04) warnings.push('Wzrost rezydualny powyżej 4% oznacza wieczny wzrost szybszy niż większość gospodarek.');
+  if (a.discountRate < 0.06) warnings.push('Stopa dyskontowa poniżej 6% jest nietypowo niska dla akcji.');
 
   const years: DcfYear[] = [];
   let revenue = a.baseRevenue;
@@ -75,8 +75,8 @@ export function runDcf(a: DcfAssumptions): DcfResult {
   const enterpriseValue = pv + pvTerminal;
   const equityValue = enterpriseValue - a.netDebt;
   const terminalShareOfValue = enterpriseValue !== 0 ? pvTerminal / enterpriseValue : 0;
-  if (terminalShareOfValue > 0.75) warnings.push(`Terminal value is ${(terminalShareOfValue * 100).toFixed(0)}% of enterprise value — result is highly sensitive to terminal assumptions.`);
-  if (lastFcf <= 0) warnings.push('Final-year FCF is not positive; terminal value is not meaningful.');
+  if (terminalShareOfValue > 0.75) warnings.push(`Wartość rezydualna to ${(terminalShareOfValue * 100).toFixed(0)}% wartości przedsiębiorstwa — wynik jest bardzo wrażliwy na założenia rezydualne.`);
+  if (lastFcf <= 0) warnings.push('FCF w ostatnim roku nie jest dodatni; wartość rezydualna nie ma sensu.');
   return {
     years,
     pvForecast: pv,
@@ -125,16 +125,16 @@ export function buildScenarios(periods: FinancialPeriod[], sharesOutstanding: Nu
   const missing = Object.entries(inputs)
     .filter(([k, v]) => !isNum(v) && k !== 'historicalRevenueCagr3y')
     .map(([k]) => k);
-  if (missing.length) return { available: false, reason: `Missing inputs: ${missing.join(', ')}`, inputs, notes: [] };
-  if (!(rev! > 0)) return { available: false, reason: 'Revenue is not positive', inputs, notes: [] };
+  if (missing.length) return { available: false, reason: `Brak danych wejściowych: ${missing.join(', ')}`, inputs, notes: [] };
+  if (!(rev! > 0)) return { available: false, reason: 'Przychody nie są dodatnie', inputs, notes: [] };
 
   const g = clamp(hist3 ?? 0.05, -0.1, 0.5);
   const m = clamp(fcfMargin!, -0.5, 0.5);
   const notes = [
-    hist3 === null ? 'No 3-year revenue CAGR available; base growth starts at 5%.' : `Base growth starts at the 3-year revenue CAGR (${(hist3 * 100).toFixed(1)}%), clamped to −10%…50%.`,
-    `Base FCF margin starts at the latest 12-month FCF margin (${(fcfMargin! * 100).toFixed(1)}%).`,
-    'Growth fades linearly toward the end-of-horizon rate; terminal growth 2.5% (base).',
-    'Discount rates are generic starting points (bear 11%, base 9.5%, bull 8.5%), not a company-specific cost of capital.',
+    hist3 === null ? 'Brak 3-letniego CAGR przychodów; wzrost w scenariuszu bazowym startuje od 5%.' : `Wzrost w scenariuszu bazowym startuje od 3-letniego CAGR przychodów (${(hist3 * 100).toFixed(1).replace('.', ',')}%), ograniczonego do −10%…50%.`,
+    `Marża FCF w scenariuszu bazowym startuje od ostatniej 12-miesięcznej marży FCF (${(fcfMargin! * 100).toFixed(1).replace('.', ',')}%).`,
+    'Wzrost spada liniowo do poziomu z końca horyzontu; wzrost rezydualny 2,5% (bazowy).',
+    'Stopy dyskontowe to ogólne punkty wyjścia (pesymistyczny 11%, bazowy 9,5%, optymistyczny 8,5%), a nie koszt kapitału wyliczony dla spółki.',
   ];
   const common = { baseRevenue: rev!, netDebt: netDebt!, sharesOutstanding: sharesOutstanding!, horizonYears: 10 };
   const targetMargin = Math.max(m, 0.1);

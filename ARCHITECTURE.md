@@ -1,88 +1,89 @@
-# Architecture
+# Architektura
 
 ```
-                         ┌──────────────────────────── Cloudflare Worker "equity-radar" ───────────────────────────┐
- Browser (PWA)  ──HTTPS──▶  [assets]  React SPA (apps/web/dist)                                                     │
-   React + TanStack Query │  /api/*   Hono router ─ auth (HMAC cookie) ─ rate limit ─ origin check                  │
+                          ┌──────────────────────────── Cloudflare Worker „equity-radar” ───────────────────────────┐
+ Przeglądarka (PWA) ─HTTPS▶  [assets]  aplikacja React (apps/web/dist)                                              │
+   React + TanStack Query │  /api/*   router Hono ─ logowanie (cookie HMAC) ─ limit zapytań ─ kontrola Origin       │
    Service worker:        │             │                                                                            │
-   assets only, never API │             ├── D1 (SQLite): companies, periods, statements, metrics, scores, …          │
-                          │             ├── R2: raw provider payloads, AI context + reports                          │
-                          │             └── Queue "equity-radar-jobs" ──▶ queue() consumer (same Worker)             │
-                          │                        ▲                       ├─ SEC / FMP / Finnhub adapters            │
-                          │   Cron triggers ───────┘                       ├─ compute: metrics → scores → signals     │
-                          │                                                ├─ alerts evaluation                      │
-                          │                                                └─ Claude Messages API (reports)          │
-                          │   DLQ "equity-radar-dlq" → job_errors (dead_lettered = 1)                                │
+   tylko pliki statyczne, │             ├── D1 (SQLite): spółki, okresy, sprawozdania, wskaźniki, oceny…            │
+   nigdy API              │             ├── R2: surowe dane dostawców, kontekst i raporty AI                         │
+                          │             └── kolejka „equity-radar-jobs” ──▶ obsługa queue() (ten sam Worker)        │
+                          │                        ▲                       ├─ integracje SEC / FMP / Finnhub         │
+                          │   Cron ────────────────┘                       ├─ obliczenia: wskaźniki → oceny → sygnały │
+                          │                                                ├─ sprawdzanie alertów                    │
+                          │                                                └─ Claude Messages API (raporty)          │
+                          │   kolejka błędów „equity-radar-dlq” → job_errors (dead_lettered = 1)                     │
                           └─────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Repository layout
+## Struktura repozytorium
 
-| Path | Contents |
+| Ścieżka | Zawartość |
 |---|---|
-| `packages/core` | Pure TypeScript, no I/O: domain types, SEC XBRL normalizer, TTM/period logic, metrics, scoring engine + models, growth signals, DCF, insider classification, screener field registry, formatters. Shared by Worker and UI so calculations are identical everywhere. |
-| `apps/worker` | Cloudflare Worker: API routes, provider adapters, D1 repository, queue handlers, cron scheduler, AI research, migrations. |
-| `apps/web` | React + Vite + Tailwind PWA. |
+| `packages/core` | Czysty TypeScript bez operacji wejścia/wyjścia: typy domenowe, normalizacja XBRL z SEC, logika okresów i TTM, wskaźniki, silnik ocen i modele, sygnały wzrostu, DCF, klasyfikacja transakcji insiderów, rejestr pól skanera, formatowanie liczb po polsku. Wspólny dla Workera i interfejsu, więc obliczenia są wszędzie identyczne. |
+| `apps/worker` | Cloudflare Worker: endpointy API, integracje dostawców, warstwa D1, obsługa kolejki, harmonogram Cron, analizy AI, migracje. |
+| `apps/web` | PWA w React + Vite + Tailwind. |
 
-## Key decisions
+## Kluczowe decyzje
 
-| Decision | Reason |
+| Decyzja | Powód |
 |---|---|
-| **One Worker serves assets and API** (Workers static assets, `run_worker_first = ["/api/*"]`) | Same origin → no CORS, cookies are `SameSite=Strict`, one deploy. |
-| **Queue consumer in the same Worker** | Shares code and bindings; separate Worker can be split out later without code changes. |
-| **Wide statement tables + raw JSON in R2** | One row per company-period instead of one row per fact keeps D1 writes ~20× lower (critical on the 100k rows/day free limit). Raw `companyfacts` is kept in R2 for reprocessing and audit. |
-| **Denormalized `screener_rows`** | One indexed table, rebuilt per company after compute. Screener queries never join. Column names come only from the field registry; values are bound parameters. |
-| **Core package is I/O-free** | Every calculation is unit-testable and reproducible; the UI shows the same formula strings the engine used. |
-| **NULL means unavailable** | No column defaults a financial value to 0; metrics carry `reason` when NULL; scores exclude missing inputs and shrink toward 50 by coverage. |
-| **Hono** (only runtime dependency of the Worker) | Small, Workers-native router with cookie and secure-header helpers. |
-| **No Workflows yet** | Each job is a single idempotent step; Queues with retries + DLQ are enough. Workflows become worthwhile for multi-step AI pipelines (e.g. fetch filing text → summarise → report). |
+| **Jeden Worker serwuje pliki i API** (Workers static assets, `run_worker_first = ["/api/*"]`) | Ta sama domena → brak CORS, cookie `SameSite=Strict`, jedno wdrożenie. |
+| **Obsługa kolejki w tym samym Workerze** | Wspólny kod i powiązania; później można wydzielić osobny Worker bez zmian w kodzie. |
+| **Szerokie tabele sprawozdań + surowy JSON w R2** | Jeden wiersz na spółkę i okres zamiast wiersza na każdą daną zmniejsza liczbę zapisów do D1 ok. 20-krotnie (kluczowe przy limicie 100 tys. wierszy dziennie w planie darmowym). Surowe `companyfacts` zostają w R2 do ponownego przetworzenia i audytu. |
+| **Zdenormalizowana tabela `screener_rows`** | Jedna tabela z indeksami, przebudowywana dla spółki po przeliczeniu. Zapytania skanera nie robią złączeń. Nazwy kolumn pochodzą wyłącznie z rejestru pól; wartości są parametrami. |
+| **Pakiet `core` bez I/O** | Każde obliczenie da się przetestować i odtworzyć; interfejs pokazuje te same wzory, których użył silnik. |
+| **NULL oznacza „niedostępne”** | Żadna kolumna finansowa nie ma domyślnego 0; brakujący wskaźnik ma zapisany `reason`; oceny pomijają brakujące dane i są przyciągane do 50 proporcjonalnie do braków. |
+| **Hono** (jedyna zależność Workera w czasie działania) | Mały router natywny dla Workers, z obsługą cookie i nagłówków bezpieczeństwa. |
+| **Na razie bez Workflows** | Każde zadanie to jeden idempotentny krok; wystarczą kolejki z ponawianiem i kolejką błędów. Workflows przydadzą się przy wieloetapowych procesach AI (np. pobierz treść raportu → streść → raport). |
+| **Polski interfejs i raporty** | Etykiety, komunikaty i formatowanie liczb (przecinek dziesiętny, „mln”, „mld”) są po polsku; język raportów AI to ustawienie `ai.report_language`. Eksport CSV używa średnika i przecinka dziesiętnego (polski Excel). |
 
-## Data flow
+## Przepływ danych
 
-1. **Universe** (weekly cron or manual): SEC `company_tickers_exchange.json` → chunks of 25 rows → queue → `companies` + `securities` upserts (unique on CIK and symbol+exchange).
-2. **Fundamentals** (daily cron, oldest/priority first; manual refresh): SEC submissions + companyfacts → raw JSON to R2 → normalize → upsert `financial_periods` + statements → filings → enqueue `company.compute`.
-3. **Quotes** (every 30 min for watched companies during US hours; end-of-day for the universe) → `quotes` → compute.
-4. **Compute** (no external calls): load periods → `computeMetrics` → peer medians from same industry → scores → signals → data-quality checks → `screener_rows`.
-5. **Alerts** (after end-of-day run): rules × companies → `alert_events` (deduplicated by key).
-6. **AI research** (manual only): build source-referenced context → hash → reuse identical report or check budget → queue → Claude → parse + validate citations → R2 + D1.
+1. **Lista spółek** (co tydzień przez Cron lub ręcznie): SEC `company_tickers_exchange.json` → paczki po 25 wierszy → kolejka → `companies` + `securities` (unikalne po CIK oraz symbolu i giełdzie).
+2. **Fundamenty** (codziennie, najpierw najstarsze i priorytetowe; także ręcznie): SEC submissions + companyfacts → surowy JSON do R2 → normalizacja → `financial_periods` + sprawozdania → raporty → zadanie `company.compute`.
+3. **Notowania** (co 30 min dla obserwowanych w godzinach sesji w USA; na koniec dnia dla całej bazy) → `quotes` → przeliczenie.
+4. **Przeliczenie** (bez zapytań zewnętrznych): okresy → `computeMetrics` → mediany konkurencji z tej samej branży → oceny → sygnały → kontrole jakości → `screener_rows`.
+5. **Alerty** (po przebiegu na koniec dnia): reguły × spółki → `alert_events` (bez duplikatów).
+6. **Analiza AI** (tylko ręcznie): kontekst z numerowanymi źródłami → hash → ponowne użycie identycznego raportu albo sprawdzenie budżetu → kolejka → Claude → odczyt i weryfikacja odwołań → R2 + D1.
 
-## Scoring model
+## Model ocen
 
 `packages/core/src/scoring.ts` + `scoring-models.ts`.
 
-- Each model = categories × rules. A rule maps one input to 0–100 points by piecewise-linear knots.
-- Missing inputs are excluded and reported. `coverage` = share of weight with data.
-- **Final = 50 + (raw − 50) × coverage**; below `minCoverage` the score is NULL. Incomplete data therefore cannot produce an extreme score in either direction.
-- **Risk: higher = more risk**, everywhere.
-- Sector-specific models (financials) replace margin/EBITDA rules that don't apply to banks and insurers.
-- Models are versioned; `score_history` stores model id + version.
-- Section 7's composite ("Research Priority Score") includes competitive position and industry outlook, which only exist after reviewed AI research — until then its reduced coverage is shown.
+- Model = kategorie × reguły. Reguła zamienia jedną wartość na 0–100 punktów liniowo między punktami węzłowymi.
+- Brakujące dane są pomijane i wypisane. `coverage` = udział wagi, dla której są dane.
+- **Wynik = 50 + (surowy − 50) × pokrycie**; poniżej `minCoverage` oceny nie ma. Niepełne dane nie mogą więc dać skrajnej oceny w żadną stronę.
+- **Ryzyko: wyżej = większe ryzyko**, wszędzie.
+- Modele dla sektora finansowego zastępują reguły oparte na marżach i EBITDA, które nie pasują do banków i ubezpieczycieli.
+- Modele mają wersje; `score_history` zapisuje identyfikator i wersję modelu.
+- Ocena zbiorcza z sekcji 7 („Priorytet analizy”) obejmuje pozycję konkurencyjną i perspektywy branży, które pojawiają się dopiero po zweryfikowanej analizie AI — do tego czasu widać obniżone pokrycie.
 
-## Security
+## Bezpieczeństwo
 
-| Area | Implementation |
+| Obszar | Implementacja |
 |---|---|
-| Secrets | Worker secrets (`wrangler secret put`). Never in `vars`, frontend bundle, URLs or logs (FMP and Finnhub keys are sent as headers). |
-| Authentication | Single owner. `APP_PASSWORD` checked in constant time with a delay on failure; session = HMAC-SHA256 signed expiry in an `HttpOnly; Secure; SameSite=Strict` cookie (14 days). For SSO/multi-user put **Cloudflare Access** in front of the Worker and map the Access identity to `owner`. |
-| CSRF | SameSite=Strict + server-side `Origin` check on every non-GET request. |
-| Rate limiting | Workers Rate Limiting binding: 120 requests/min per IP on `/api/*`. |
-| Input validation | Screener queries validated against the field registry; integer path params; length limits; enums for rule types and settings. |
-| SQL | Bound parameters only; identifiers from code-side registries. |
-| Provider responses | Parsed defensively (size cap, type coercion, zero quotes rejected). |
-| CSV export | Formula-injection neutralised. |
-| AI / prompt injection | Third-party text (news) sent inside `<untrusted_news>` with an explicit instruction to ignore instructions; model output rendered through an escaping Markdown renderer; citations validated against the source list. |
-| Service worker | Caches static assets only; `/api/*` is network-only so private data never lands in Cache Storage. |
-| Headers | `secureHeaders()` on API responses. |
+| Sekrety | Sekrety Workera (`wrangler secret put`). Nigdy w `vars`, w paczce frontendu, w adresach URL ani w logach (klucze FMP i Finnhub wysyłamy w nagłówkach). |
+| Logowanie | Jeden właściciel. `APP_PASSWORD` porównywane w stałym czasie, z opóźnieniem przy błędzie; sesja = podpisany HMAC-SHA256 czas wygaśnięcia w cookie `HttpOnly; Secure; SameSite=Strict` (14 dni). Dla SSO lub wielu użytkowników: **Cloudflare Access** przed Workerem i mapowanie tożsamości z Access na `owner`. |
+| CSRF | SameSite=Strict + kontrola nagłówka `Origin` po stronie serwera dla każdego zapytania innego niż GET. |
+| Limit zapytań | Wiązanie Workers Rate Limiting: 120 zapytań/min na adres IP dla `/api/*`. |
+| Walidacja danych wejściowych | Zapytania skanera sprawdzane względem rejestru pól; parametry całkowite w ścieżkach; limity długości; listy dozwolonych wartości dla typów reguł i ustawień. |
+| SQL | Tylko parametry; identyfikatory z rejestrów w kodzie. |
+| Odpowiedzi dostawców | Odczytywane ostrożnie (limit rozmiaru, konwersja typów, odrzucanie zerowych notowań). |
+| Eksport CSV | Zabezpieczenie przed wstrzyknięciem formuł. |
+| AI / wstrzykiwanie poleceń | Teksty z zewnątrz (wiadomości) trafiają do `<untrusted_news>` z wyraźnym poleceniem, by ignorować zawarte w nich instrukcje; odpowiedź modelu renderujemy przez bezpieczny renderer Markdown; odwołania sprawdzamy z listą źródeł. |
+| Service worker | Cache'uje tylko pliki statyczne; `/api/*` zawsze z sieci, więc prywatne dane nie trafiają do pamięci przeglądarki. |
+| Nagłówki | `secureHeaders()` w odpowiedziach API. |
 
-## Cloudflare limits that shape the design
+## Limity Cloudflare, które kształtują projekt
 
-| Limit (Workers Free) | Value | Consequence |
+| Limit (Workers Free) | Wartość | Konsekwencja |
 |---|---|---|
-| CPU per request | 10 ms | **Parsing a companyfacts JSON (often several MB) does not fit.** Workers Paid (30 s default) is effectively required for fundamentals import. |
-| D1 queries per invocation | 50 (Paid: 1000) | Imports write ~150 statements per company → Paid plan needed, or much smaller batches. |
-| D1 rows written | 100k/day (Paid: 50M/month incl.) | Universe import ≈ 20k rows; one company's fundamentals ≈ 200–300 rows incl. indexes. Free plan ≈ 300 companies/day. |
-| D1 database size | 500 MB (Paid: 10 GB) | ~5–8k companies with 10 years of quarters fit comfortably in Paid. |
-| Queues | 10k operations/day free (≈ 3.3k messages); 24 h retention | Batching (25 rows/message, 20 quotes/message) keeps this well inside limits. |
-| Cron | wall time 15 min | Cron only enqueues; work happens in queue consumers. |
+| Czas procesora na zapytanie | 10 ms | **Odczyt pliku companyfacts (często kilka MB) się nie zmieści.** Workers Paid (domyślnie 30 s) jest w praktyce niezbędny do importu fundamentów. |
+| Zapytania D1 na wywołanie | 50 (Paid: 1000) | Import zapisuje ok. 150 instrukcji na spółkę → potrzebny plan Paid albo dużo mniejsze paczki. |
+| Zapisane wiersze D1 | 100 tys./dzień (Paid: 50 mln/mies. w cenie) | Import listy spółek ≈ 20 tys. wierszy; fundamenty jednej spółki ≈ 200–300 wierszy z indeksami. Plan darmowy ≈ 300 spółek dziennie. |
+| Rozmiar bazy D1 | 500 MB (Paid: 10 GB) | Ok. 5–8 tys. spółek z 10 latami kwartałów mieści się swobodnie w planie Paid. |
+| Kolejki | 10 tys. operacji/dzień za darmo (≈ 3,3 tys. wiadomości); przechowywanie 24 h | Paczkowanie (25 wierszy/wiadomość, 20 notowań/wiadomość) mieści się z zapasem. |
+| Cron | czas działania 15 min | Cron tylko dodaje zadania do kolejki; praca odbywa się w obsłudze kolejki. |
 
-See ROADMAP.md → "Decision needed: Workers Paid".
+Zob. ROADMAP.md → „Decyzja do podjęcia: Workers Paid”.

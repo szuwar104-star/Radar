@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FIELD_BY_KEY, SCREENER_FIELDS, type FieldGroup, type FilterOp, type ScreenerFilter } from '@equity-radar/core';
+import { FIELD_BY_KEY, GROUP_LABEL, SCREENER_FIELDS, type FieldGroup, type FilterOp, type ScreenerFilter } from '@equity-radar/core';
 import { api, downloadPost } from '../lib/api';
+import { plSpolki } from '../lib/labels';
 import { fromApiFilters, isTextField, scaleFor, toApiFilters, type UiFilter } from '../lib/screener';
 import { Badge, Button, cx, Empty, ErrorBox, Input, Loading, Num, Panel, ScoreBar, Select } from '../components/ui';
 
 const DEFAULT_COLUMNS = ['symbol', 'name', 'sector', 'marketCap', 'price', 'revenueGrowthYoY', 'grossMargin', 'operatingMargin', 'fcfMargin', 'evToSales', 'pe', 'sharesGrowthYoY', 'growthScore', 'qualityScore', 'valuationScore', 'riskScore', 'fundamentalsAsOf'];
-const NUM_OPS: Array<[FilterOp, string]> = [['gt', '>'], ['gte', '≥'], ['lt', '<'], ['lte', '≤'], ['between', 'between'], ['notNull', 'has value'], ['isNull', 'is missing']];
-const TEXT_OPS: Array<[FilterOp, string]> = [['in', 'is one of'], ['contains', 'contains'], ['notNull', 'has value'], ['isNull', 'is missing']];
+const NUM_OPS: Array<[FilterOp, string]> = [['gt', '>'], ['gte', '≥'], ['lt', '<'], ['lte', '≤'], ['between', 'między'], ['notNull', 'ma wartość'], ['isNull', 'brak danych']];
+const TEXT_OPS: Array<[FilterOp, string]> = [['in', 'jedno z'], ['contains', 'zawiera'], ['notNull', 'ma wartość'], ['isNull', 'brak danych']];
 const GROUPS = [...new Set(SCREENER_FIELDS.map((f) => f.group))] as FieldGroup[];
 
 interface ScreenResult {
@@ -19,11 +20,14 @@ interface ScreenResult {
   columns: string[];
 }
 
+const OP_SYMBOL: Record<string, string> = { gt: '>', gte: '≥', lt: '<', lte: '≤', between: 'między', in: '∈', contains: 'zawiera', eq: '=', notNull: 'ma wartość', isNull: 'brak danych' };
+
+
 function FieldSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <Select value={value} onChange={(e) => onChange(e.target.value)} className="w-48">
       {GROUPS.map((g) => (
-        <optgroup key={g} label={g}>
+        <optgroup key={g} label={GROUP_LABEL[g]}>
           {SCREENER_FIELDS.filter((f) => f.group === g && f.key !== 'symbol' && f.key !== 'name').map((f) => (
             <option key={f.key} value={f.key}>
               {f.label}
@@ -52,17 +56,17 @@ function FilterRow({ f, onChange, onRemove }: { f: UiFilter; onChange: (f: UiFil
       </Select>
       {needsValue && (
         <>
-          <Input value={f.a} onChange={(e) => onChange({ ...f, a: e.target.value })} className={text ? 'w-52' : 'w-24'} placeholder={text ? 'comma-separated' : 'value'} inputMode={text ? 'text' : 'decimal'} aria-label="Filter value" />
+          <Input value={f.a} onChange={(e) => onChange({ ...f, a: e.target.value })} className={text ? 'w-52' : 'w-24'} placeholder={text ? 'oddzielone przecinkami' : 'wartość'} inputMode={text ? 'text' : 'decimal'} aria-label="Wartość filtra" />
           {f.op === 'between' && (
             <>
-              <span className="text-faint">and</span>
-              <Input value={f.b} onChange={(e) => onChange({ ...f, b: e.target.value })} className="w-24" placeholder="value" inputMode="decimal" aria-label="Upper bound" />
+              <span className="text-faint">i</span>
+              <Input value={f.b} onChange={(e) => onChange({ ...f, b: e.target.value })} className="w-24" placeholder="wartość" inputMode="decimal" aria-label="Górna granica" />
             </>
           )}
           {!text && <span className="w-4 text-2xs text-faint">{suffix}</span>}
         </>
       )}
-      <Button variant="ghost" size="sm" onClick={onRemove} aria-label="Remove filter">
+      <Button variant="ghost" size="sm" onClick={onRemove} aria-label="Usuń filtr">
         ✕
       </Button>
     </div>
@@ -107,7 +111,7 @@ export default function Screener() {
 
   const apply = () => {
     const { filters, incomplete } = toApiFilters(ui);
-    setWarn(incomplete.length ? `Ignored incomplete filter(s): ${incomplete.map((k) => FIELD_BY_KEY.get(k)?.label ?? k).join(', ')}` : null);
+    setWarn(incomplete.length ? `Pominięto niekompletne filtry: ${incomplete.map((k) => FIELD_BY_KEY.get(k)?.label ?? k).join(', ')}` : null);
     setApplied(filters);
     setPage(1);
   };
@@ -118,8 +122,8 @@ export default function Screener() {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-base font-semibold">Stock Screener</h1>
-          <p className="text-2xs text-faint">Filters run against imported, computed data. Missing metrics never pass a numeric condition.</p>
+          <h1 className="text-base font-semibold">Skaner akcji</h1>
+          <p className="text-2xs text-faint">Filtry działają na zaimportowanych i przeliczonych danych. Brakujący wskaźnik nigdy nie spełnia warunku liczbowego.</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Select
@@ -134,53 +138,53 @@ export default function Screener() {
               setPage(1);
             }}
             className="w-44"
-            aria-label="Load saved screen"
+            aria-label="Wczytaj zapisany skan"
           >
-            <option value="">Load saved screen…</option>
+            <option value="">Wczytaj zapisany skan…</option>
             {screens.data?.screens.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>
             ))}
           </Select>
-          <Button onClick={() => downloadPost('/screener/export', { filters: applied, sort, search: search || undefined, columns }, 'equity-radar-screen.csv')}>Export CSV</Button>
+          <Button onClick={() => downloadPost('/screener/export', { filters: applied, sort, search: search || undefined, columns }, 'equity-radar-skan.csv')}>Eksport CSV</Button>
           <Button disabled={selected.length < 2} onClick={() => nav(`/compare?ids=${selected.join(',')}`)}>
-            Compare ({selected.length})
+            Porównaj ({selected.length})
           </Button>
         </div>
       </div>
 
       <Panel
-        title="Filters"
+        title="Filtry"
         actions={
           <>
             <Button size="sm" onClick={() => setUi((u) => [...u, { id: crypto.randomUUID(), field: 'revenueGrowthYoY', op: 'gt', a: '', b: '' }])}>
-              + Add filter
+              + Dodaj filtr
             </Button>
             <Button size="sm" variant="primary" onClick={apply}>
-              Apply
+              Zastosuj
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-2">
-          {ui.length === 0 && <p className="text-xs text-faint">No filters — showing all screenable companies. Combine any number of conditions (AND).</p>}
+          {ui.length === 0 && <p className="text-xs text-faint">Brak filtrów — widać wszystkie spółki z danymi. Możesz łączyć dowolną liczbę warunków (wszystkie muszą być spełnione).</p>}
           {ui.map((f) => (
             <FilterRow key={f.id} f={f} onChange={(n) => setUi((u) => u.map((x) => (x.id === f.id ? n : x)))} onRemove={() => setUi((u) => u.filter((x) => x.id !== f.id))} />
           ))}
           {warn && <p className="text-2xs text-warn">{warn}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-line pt-2">
-            <Input value={search} onChange={(e) => (setSearch(e.target.value), setPage(1))} placeholder="Filter by ticker or name" className="w-56" />
+            <Input value={search} onChange={(e) => (setSearch(e.target.value), setPage(1))} placeholder="Filtruj po tickerze lub nazwie" className="w-56" />
             <div className="relative">
               <Button size="sm" onClick={() => setShowCols((s) => !s)}>
-                Columns ({columns.length})
+                Kolumny ({columns.length})
               </Button>
               {showCols && (
                 <div className="absolute z-20 mt-1 max-h-96 w-[560px] max-w-[90vw] overflow-auto rounded border border-line-strong bg-panel p-3 shadow-lg">
                   <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
                     {GROUPS.map((g) => (
                       <div key={g}>
-                        <div className="mb-1 text-2xs font-semibold uppercase text-faint">{g}</div>
+                        <div className="mb-1 text-2xs font-semibold uppercase text-faint">{GROUP_LABEL[g]}</div>
                         {SCREENER_FIELDS.filter((f) => f.group === g && f.key !== 'symbol' && f.key !== 'name').map((f) => (
                           <label key={f.key} className="flex items-center gap-1.5 py-0.5 text-xs">
                             <input type="checkbox" checked={columns.includes(f.key)} onChange={(e) => setColumns((c) => (e.target.checked ? [...c, f.key] : c.filter((x) => x !== f.key)))} />
@@ -194,19 +198,19 @@ export default function Screener() {
               )}
             </div>
             <span className="ml-auto flex items-center gap-1.5">
-              <Input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="Save current screen as…" className="w-48" />
+              <Input value={saveName} onChange={(e) => setSaveName(e.target.value)} placeholder="Zapisz bieżący skan jako…" className="w-48" />
               <Button size="sm" disabled={!saveName.trim() || save.isPending} onClick={() => save.mutate()}>
-                Save
+                Zapisz
               </Button>
             </span>
           </div>
           {screens.data && screens.data.screens.length > 0 && (
             <div className="flex flex-wrap gap-1.5 text-2xs text-faint">
-              Saved:
+              Zapisane:
               {screens.data.screens.map((s) => (
                 <span key={s.id} className="inline-flex items-center gap-1 rounded border border-line px-1.5">
                   {s.name}
-                  <button className="text-faint hover:text-neg" onClick={() => del.mutate(s.id)} aria-label={`Delete ${s.name}`}>
+                  <button className="text-faint hover:text-neg" onClick={() => del.mutate(s.id)} aria-label={`Usuń ${s.name}`}>
                     ✕
                   </button>
                 </span>
@@ -220,16 +224,16 @@ export default function Screener() {
 
       <Panel
         dense
-        title={data ? `${data.total.toLocaleString()} ${data.total === 1 ? 'company' : 'companies'}` : 'Results'}
-        subtitle="Click a column to sort. — = unavailable (hover for reason on company pages)."
-        actions={isFetching ? <span className="text-2xs text-faint">updating…</span> : null}
+        title={data ? `${data.total.toLocaleString('pl-PL')} ${plSpolki(data.total)}` : 'Wyniki'}
+        subtitle="Kliknij nagłówek, aby posortować. — = brak danych (powód widać po najechaniu na stronie spółki)."
+        actions={isFetching ? <span className="text-2xs text-faint">aktualizacja…</span> : null}
       >
         {!data ? (
           <Loading />
         ) : data.total === 0 ? (
           <div className="p-3">
-            <Empty title="No companies match">
-              If the database is empty, import the company universe and fundamentals from <Link to="/data-sources" className="text-accent underline">Data Sources</Link>.
+            <Empty title="Żadna spółka nie spełnia warunków">
+              Jeśli baza jest pusta, zaimportuj listę spółek i fundamenty w zakładce <Link to="/data-sources" className="text-accent underline">Źródła danych</Link>.
             </Empty>
           </div>
         ) : (
@@ -256,7 +260,7 @@ export default function Screener() {
                     <td onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
-                        aria-label={`Select ${String(r.symbol)}`}
+                        aria-label={`Zaznacz ${String(r.symbol)}`}
                         checked={selected.includes(r.company_id)}
                         onChange={(e) => setSelected((s) => (e.target.checked ? [...s, r.company_id].slice(-6) : s.filter((x) => x !== r.company_id)))}
                       />
@@ -275,17 +279,17 @@ export default function Screener() {
         {data && data.total > 0 && (
           <div className="flex items-center justify-between border-t border-line px-3 py-2 text-2xs text-muted">
             <span>
-              Page {page} of {pages}
+              Strona {page} z {pages}
             </span>
             <span className="flex gap-1">
               <Button size="sm" disabled={page <= 1} onClick={() => setPage(1)}>
                 «
               </Button>
               <Button size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                Prev
+                Wstecz
               </Button>
               <Button size="sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
-                Next
+                Dalej
               </Button>
             </span>
           </div>
@@ -295,7 +299,7 @@ export default function Screener() {
         <div className="flex flex-wrap gap-1">
           {applied.map((f, i) => (
             <Badge key={i} tone="accent">
-              {FIELD_BY_KEY.get(f.field)?.label} {f.op} {Array.isArray(f.value) ? f.value.join('/') : typeof f.value === 'string' ? f.value : typeof f.value === 'number' ? String(+(f.value / scaleFor(f.field).factor).toPrecision(6)) + scaleFor(f.field).suffix : ''}
+              {FIELD_BY_KEY.get(f.field)?.label} {OP_SYMBOL[f.op] ?? f.op} {Array.isArray(f.value) ? f.value.join('/') : typeof f.value === 'string' ? f.value : typeof f.value === 'number' ? String(+(f.value / scaleFor(f.field).factor).toPrecision(6)) + scaleFor(f.field).suffix : ''}
               {f.value2 !== undefined ? `–${+(f.value2 / scaleFor(f.field).factor).toPrecision(6)}${scaleFor(f.field).suffix}` : ''}
             </Badge>
           ))}

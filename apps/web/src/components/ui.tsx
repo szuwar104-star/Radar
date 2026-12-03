@@ -69,7 +69,7 @@ export function Badge({ tone = 'neutral', children, title }: { tone?: 'neutral' 
 export function Num({ value, unit, currency, signed, reason, title, className }: { value: unknown; unit: FieldUnit; currency?: string | null; signed?: boolean; reason?: string | null; title?: string; className?: string }) {
   if (value === null || value === undefined || (typeof value === 'number' && !Number.isFinite(value))) {
     return (
-      <span className={cx('num text-faint', className)} title={reason ? `Unavailable: ${reason}` : 'Unavailable'}>
+      <span className={cx('num text-faint', className)} title={reason ? `Niedostępne: ${reason}` : 'Niedostępne'}>
         {DASH}
       </span>
     );
@@ -116,7 +116,7 @@ export function Unavailable({ what, reason }: { what: string; reason: string }) 
   return (
     <div className="rounded border border-dashed border-line-strong px-3 py-3 text-xs">
       <div className="mb-0.5 flex items-center gap-2 font-medium text-fg">
-        <Badge>Unavailable</Badge> {what}
+        <Badge>Niedostępne</Badge> {what}
       </div>
       <div className="text-muted">{reason}</div>
     </div>
@@ -127,7 +127,7 @@ export function ErrorBox({ error }: { error: unknown }) {
   return <div className="rounded border border-neg/40 bg-neg/5 px-3 py-2 text-xs text-neg">{error instanceof Error ? error.message : String(error)}</div>;
 }
 
-export function Loading({ label = 'Loading' }: { label?: string }) {
+export function Loading({ label = 'Ładowanie' }: { label?: string }) {
   return <div className="animate-pulse px-1 py-3 text-xs text-faint">{label}…</div>;
 }
 
@@ -142,7 +142,7 @@ export function Stat({ label, children, hint }: { label: string; children: React
 }
 
 export function Freshness({ at, label }: { at: string | null | undefined; label?: string }) {
-  if (!at) return <span className="text-2xs text-faint">{label ? `${label}: ` : ''}never</span>;
+  if (!at) return <span className="text-2xs text-faint">{label ? `${label}: ` : ''}nigdy</span>;
   const d = new Date(at.includes('T') ? at : at.replace(' ', 'T') + 'Z');
   const days = (Date.now() - d.getTime()) / 86_400_000;
   const tone = days > 30 ? 'text-warn' : 'text-faint';
@@ -150,17 +150,17 @@ export function Freshness({ at, label }: { at: string | null | undefined; label?
     <span className={cx('text-2xs', tone)} title={d.toISOString()}>
       {label ? `${label}: ` : ''}
       {d.toISOString().slice(0, 10)}
-      {days > 30 ? ' (stale)' : ''}
+      {days > 30 ? ' (nieaktualne)' : ''}
     </span>
   );
 }
 
 export function ScoreBar({ value, risk }: { value: number | null; risk?: boolean }) {
-  if (value === null) return <span className="num text-faint" title="Insufficient data to score">—</span>;
+  if (value === null) return <span className="num text-faint" title="Za mało danych do oceny">—</span>;
   const good = risk ? 100 - value : value;
   const color = good >= 65 ? 'bg-pos' : good >= 40 ? 'bg-warn' : 'bg-neg';
   return (
-    <span className="inline-flex items-center gap-1.5" title={risk ? 'Higher = more risk' : 'Higher = better'}>
+    <span className="inline-flex items-center gap-1.5" title={risk ? 'Wyżej = większe ryzyko' : 'Wyżej = lepiej'}>
       <span className="num w-6 text-right">{value.toFixed(0)}</span>
       <span className="h-1.5 w-10 rounded-sm bg-panel-2">
         <span className={cx('block h-1.5 rounded-sm', color)} style={{ width: `${Math.max(2, value)}%` }} />
@@ -181,10 +181,10 @@ export function Confirm({ label, onConfirm, children }: { label: string; onConfi
     <span className="inline-flex items-center gap-1 text-2xs">
       {label}
       <Button variant="danger" size="sm" onClick={() => (setOpen(false), onConfirm())}>
-        Yes
+        Tak
       </Button>
       <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-        No
+        Nie
       </Button>
     </span>
   );

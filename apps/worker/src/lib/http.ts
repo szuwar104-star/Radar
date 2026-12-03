@@ -22,13 +22,13 @@ export class CapabilityUnavailableError extends Error {
     public capability: string,
     reason: string,
   ) {
-    super(`${provider} cannot supply ${capability}: ${reason}`);
+    super(`${provider} nie dostarcza: ${capability} (${reason})`);
   }
 }
 
 export class QuotaExhaustedError extends Error {
   constructor(public provider: string) {
-    super(`${provider}: daily request quota exhausted`);
+    super(`${provider}: wyczerpano dzienny limit zapytań`);
   }
 }
 

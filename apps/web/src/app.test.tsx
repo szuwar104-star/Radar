@@ -33,15 +33,22 @@ describe('Num', () => {
   it('renders missing values as a dash with the reason, never 0', () => {
     render(<Num value={null} unit="pct" reason="earnings ≤ 0" />);
     const el = screen.getByText('—');
-    expect(el).toHaveAttribute('title', 'Unavailable: earnings ≤ 0');
+    expect(el).toHaveAttribute('title', 'Niedostępne: earnings ≤ 0');
   });
   it('formats and signs percentages', () => {
     render(<Num value={0.234} unit="pct" signed />);
-    expect(screen.getByText('+23.4%')).toHaveClass('text-pos');
+    expect(screen.getByText('+23,4%')).toHaveClass('text-pos');
   });
   it('ScoreBar shows dash for insufficient data', () => {
     render(<ScoreBar value={null} />);
-    expect(screen.getByTitle('Insufficient data to score')).toBeInTheDocument();
+    expect(screen.getByTitle('Za mało danych do oceny')).toBeInTheDocument();
+  });
+});
+
+describe('Polish plural forms', () => {
+  it('declines "spółka" correctly', async () => {
+    const { plSpolki } = await import('./lib/labels');
+    expect([1, 2, 4, 5, 12, 13, 22, 25, 101, 104].map(plSpolki)).toEqual(['spółka', 'spółki', 'spółki', 'spółek', 'spółek', 'spółek', 'spółki', 'spółek', 'spółek', 'spółki']);
   });
 });
 
@@ -86,17 +93,17 @@ describe('Screener page', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByText('TST1')).toBeInTheDocument();
-    expect(screen.getByText('120 companies')).toBeInTheDocument();
-    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+    expect(screen.getByText('120 spółek')).toBeInTheDocument();
+    expect(screen.getByText('Strona 1 z 3')).toBeInTheDocument();
     // missing value shows a dash
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByText('Revenue growth YoY'));
+    fireEvent.click(screen.getByText('Wzrost przychodów r/r'));
     await waitFor(() => expect(calls.at(-1)!.sort).toEqual({ field: 'revenueGrowthYoY', dir: 'desc' }));
-    fireEvent.click(screen.getByText(/Revenue growth YoY/));
+    fireEvent.click(screen.getByText(/Wzrost przychodów r\/r/));
     await waitFor(() => expect(calls.at(-1)!.sort).toEqual({ field: 'revenueGrowthYoY', dir: 'asc' }));
 
-    fireEvent.click(screen.getByText('Next'));
+    fireEvent.click(screen.getByText('Dalej'));
     expect(await screen.findByText('TST2')).toBeInTheDocument();
     expect(calls.at(-1)!.page).toBe(2);
     vi.unstubAllGlobals();

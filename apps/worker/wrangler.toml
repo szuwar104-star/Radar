@@ -4,7 +4,7 @@ main = "src/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
-# Built PWA (apps/web/dist) is served by the same Worker. /api/* runs the Worker first.
+# Zbudowana PWA (apps/web/dist) jest serwowana przez ten sam Worker. Dla /api/* najpierw uruchamia się Worker.
 [assets]
 directory = "../web/dist"
 binding = "ASSETS"
@@ -12,15 +12,15 @@ not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
 [vars]
-# REQUIRED by SEC fair-access policy: "<app name> <contact e-mail>". Set your real contact before deploying.
+# WYMAGANE przez zasady fair access SEC: "<nazwa aplikacji> <e-mail kontaktowy>". Ustaw prawdziwy kontakt przed wdrożeniem.
 SEC_USER_AGENT = "EquityRadar admin@example.com"
 AI_MODEL = "claude-sonnet-5-5"
-# ALLOWED_ORIGINS = "http://localhost:5173"   # only needed when running the Vite dev server against a deployed API
+# ALLOWED_ORIGINS = "http://localhost:5173"   # potrzebne tylko, gdy serwer deweloperski Vite łączy się z wdrożonym API
 
 [[d1_databases]]
 binding = "DB"
 database_name = "equity-radar"
-database_id = "00000000-0000-0000-0000-000000000000" # replace with `wrangler d1 create equity-radar` output
+database_id = "00000000-0000-0000-0000-000000000000" # wstaw wynik polecenia `wrangler d1 create equity-radar`
 migrations_dir = "migrations"
 
 [[r2_buckets]]
@@ -36,7 +36,7 @@ queue = "equity-radar-jobs"
 max_batch_size = 5
 max_batch_timeout = 10
 max_retries = 5
-max_concurrency = 2           # keeps SEC traffic well under 10 req/s
+max_concurrency = 2           # utrzymuje ruch do SEC wyraźnie poniżej 10 zapytań/s
 dead_letter_queue = "equity-radar-dlq"
 
 [[queues.consumers]]
@@ -45,10 +45,10 @@ max_batch_size = 10
 
 [triggers]
 crons = [
-  "15 6 * * *",          # daily fundamentals refresh
-  "0 7 * * 0",           # weekly universe import
-  "*/30 14-21 * * 1-5",  # watched-company quotes during US market hours
-  "30 22 * * 1-5"        # end-of-day quotes + alert evaluation
+  "15 6 * * *",          # codzienne odświeżanie fundamentów
+  "0 7 * * 0",           # cotygodniowy import listy spółek
+  "*/30 14-21 * * 1-5",  # notowania obserwowanych spółek w godzinach sesji w USA
+  "30 22 * * 1-5"        # notowania na koniec dnia + sprawdzanie alertów
 ]
 
 [[ratelimits]]

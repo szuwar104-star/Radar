@@ -548,22 +548,22 @@ CREATE TABLE portfolio_positions (
 INSERT INTO data_providers (id, name, enabled, plan, daily_limit, minute_limit, capabilities_json, licence_note) VALUES
  ('sec', 'SEC EDGAR', 1, 'public', NULL, 600,
   '{"universe":true,"profile":true,"financials":true,"filings":true,"insider":false,"prices":false,"news":false}',
-  'US government public data. Fair access: ≤10 req/s, declared User-Agent required.'),
+  'Publiczne dane rządu USA. Fair access: maks. 10 zapytań/s, wymagany zadeklarowany User-Agent.'),
  ('fmp', 'Financial Modeling Prep', 0, 'free', 250, NULL,
   '{"profile":true,"financials":true,"prices":true,"peers":"unverified","screener":"unverified"}',
-  'Free plan: personal licence, 250 calls/day, US-focused, ~5y history. Display/redistribution requires a commercial plan.'),
+  'Plan darmowy: licencja osobista, 250 zapytań/dzień, głównie USA, ok. 5 lat historii. Pokazywanie danych innym wymaga planu komercyjnego.'),
  ('finnhub', 'Finnhub', 0, 'free', NULL, 60,
   '{"quote":true,"profile":true,"news":true,"insider":"unverified","financials":"basic metrics only","candles":false}',
-  'Free plan: personal/non-commercial, US coverage, 60 calls/min. Stock candles are premium.'),
+  'Plan darmowy: użytek osobisty, niekomercyjny, tylko USA, 60 zapytań/min. Historia cen (świece) jest płatna.'),
  ('alphavantage', 'Alpha Vantage', 0, 'free', 25, 5,
   '{"prices":true,"financials":true}',
-  'Free plan: 25 requests/day. Fallback only.'),
+  'Plan darmowy: 25 zapytań/dzień. Tylko jako zapas.'),
  ('twelvedata', 'Twelve Data', 0, 'free', 800, 8,
   '{"prices":true,"exchanges":true}',
-  'Basic plan: 800 credits/day, US markets, internal non-display usage.'),
+  'Plan Basic: 800 kredytów/dzień, rynki USA, tylko użytek wewnętrzny bez prezentowania danych.'),
  ('eodhd', 'EODHD', 0, 'free', 20, NULL,
   '{"evaluation":true}',
-  'Free plan: 20 calls/day, 1 year EOD. Evaluation only; commercial use needs a custom plan.');
+  'Plan darmowy: 20 zapytań/dzień, 1 rok notowań EOD. Tylko do oceny; użytek komercyjny wymaga indywidualnego planu.');
 
 INSERT INTO settings (key, value) VALUES
  ('ai.monthly_budget_usd', '10'),

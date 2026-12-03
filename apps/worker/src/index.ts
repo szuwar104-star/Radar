@@ -24,7 +24,7 @@ app.use('/api/*', async (c, next) => {
   if (c.env.RATE_LIMITER) {
     const key = c.req.header('cf-connecting-ip') ?? 'unknown';
     const { success } = await c.env.RATE_LIMITER.limit({ key });
-    if (!success) return c.json({ error: 'Too many requests' }, 429);
+    if (!success) return c.json({ error: 'Zbyt wiele zapytań' }, 429);
   }
   await next();
 });
@@ -34,7 +34,7 @@ app.use('/api/*', async (c, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
     const origin = c.req.header('origin');
     const allowed = (c.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim());
-    if (origin && origin !== new URL(c.req.url).origin && !allowed.includes(origin)) return c.json({ error: 'Cross-origin request rejected' }, 403);
+    if (origin && origin !== new URL(c.req.url).origin && !allowed.includes(origin)) return c.json({ error: 'Odrzucono zapytanie z innej domeny' }, 403);
   }
   await next();
 });
@@ -57,10 +57,10 @@ app.post('/api/auth/logout', logout);
 app.use('/api/*', requireAuth);
 app.get('/api/auth/me', (c) => c.json({ owner: c.get('owner') }));
 app.route('/api', api);
-app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
+app.all('/api/*', (c) => c.json({ error: 'Nie znaleziono' }, 404));
 
 // Static assets (built PWA) are served by the [assets] binding; SPA fallback handled there.
-app.all('*', async (c) => (c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text('Not found', 404)));
+app.all('*', async (c) => (c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text('Nie znaleziono', 404)));
 
 export default {
   fetch: app.fetch,
@@ -69,7 +69,7 @@ export default {
     const isDlq = batch.queue.endsWith('-dlq');
     for (const msg of batch.messages) {
       if (isDlq) {
-        await logJobError(env, null, msg.body.type, `Dead-lettered after retries: ${JSON.stringify(msg.body).slice(0, 500)}`, true);
+        await logJobError(env, null, msg.body.type, `Przeniesiono do kolejki błędów po ponownych próbach: ${JSON.stringify(msg.body).slice(0, 500)}`, true);
         msg.ack();
         continue;
       }

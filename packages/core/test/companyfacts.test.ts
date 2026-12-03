@@ -74,6 +74,6 @@ describe('normalizeCompanyFacts (synthetic fixture)', () => {
   it('returns no periods and a warning for an empty document', () => {
     const r = normalizeCompanyFacts({ cik: 1, entityName: 'EMPTY', facts: {} });
     expect(r.periods).toEqual([]);
-    expect(r.warnings[0]).toMatch(/No revenue/);
+    expect(r.warnings[0]).toMatch(/Nie znaleziono/);
   });
 });

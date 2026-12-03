@@ -45,7 +45,7 @@ export class FinnhubProvider extends BaseProvider {
     const price = num(q.c);
     const t = num(q.t);
     // Finnhub returns c=0 / t=0 for unknown symbols — treat as unavailable, never as a price of 0.
-    if (price === null || price <= 0 || !t) throw new Error(`finnhub: no quote for ${symbol}`);
+    if (price === null || price <= 0 || !t) throw new Error(`finnhub: brak notowania dla ${symbol}`);
     const dp = num(q.dp);
     return { symbol, price, changePct: dp === null ? null : dp / 100, currency: null, asOf: new Date(t * 1000).toISOString() };
   }
@@ -53,7 +53,7 @@ export class FinnhubProvider extends BaseProvider {
   override async getCompanyProfile(symbol: string): Promise<CompanyProfile> {
     this.require('profile');
     const p = await this.get<Row>(`/stock/profile2?symbol=${encodeURIComponent(symbol)}`);
-    if (!str(p.name)) throw new Error(`finnhub: no profile for ${symbol}`);
+    if (!str(p.name)) throw new Error(`finnhub: brak profilu dla ${symbol}`);
     return {
       symbol,
       name: str(p.name)!,

@@ -50,14 +50,19 @@ export function buildScreenerSql(q: ValidQuery): { sql: string; countSql: string
 
 export const ALL_COLUMNS = SCREENER_FIELDS.map((f) => f.key);
 
+/**
+ * CSV for Polish Excel/LibreOffice: semicolon separator, decimal comma, UTF-8 BOM.
+ * Numbers are written unformatted (full precision); missing values are empty cells.
+ */
 export function toCsv(rows: Array<Record<string, unknown>>, columns: string[]): string {
   const esc = (v: unknown) => {
     if (v === null || v === undefined) return '';
+    if (typeof v === 'number') return Number.isFinite(v) ? String(v).replace('.', ',') : '';
     const s = String(v);
     // Neutralise spreadsheet formula injection from provider-supplied text.
-    const safe = /^[=+\-@\t\r]/.test(s) && Number.isNaN(Number(s)) ? `'${s}` : s;
-    return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+    return /[";\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
-  const header = columns.map((c) => esc(FIELD_BY_KEY.get(c)?.label ?? c)).join(',');
-  return [header, ...rows.map((r) => columns.map((c) => esc(r[c])).join(','))].join('\n');
+  const header = columns.map((c) => esc(FIELD_BY_KEY.get(c)?.label ?? c)).join(';');
+  return '\ufeff' + [header, ...rows.map((r) => columns.map((c) => esc(r[c])).join(';'))].join('\r\n');
 }

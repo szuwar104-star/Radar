@@ -21,7 +21,7 @@ export function SeriesBars({ data, keys, unit, height = 200, derivedKey }: { dat
           contentStyle={tooltipStyle}
           cursor={{ fill: 'var(--panel-2)' }}
           formatter={(v: unknown, name: unknown, item: { payload?: Record<string, unknown> }) => [
-            v === null || v === undefined ? 'unavailable' : fmt(unit)(v as number) + (derivedKey && item.payload?.[derivedKey] ? ' (derived)' : ''),
+            v === null || v === undefined ? 'brak danych' : fmt(unit)(v as number) + (derivedKey && item.payload?.[derivedKey] ? ' (wyliczone)' : ''),
             String(name),
           ]}
         />
@@ -41,7 +41,7 @@ export function SeriesLines({ data, keys, unit, height = 200 }: { data: Array<Re
         <CartesianGrid stroke="var(--line)" vertical={false} />
         <XAxis dataKey="label" {...axis} />
         <YAxis {...axis} width={50} tickFormatter={fmt(unit)} />
-        <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown, n: unknown) => [v === null || v === undefined ? 'unavailable' : fmt(unit)(v as number), String(n)]} />
+        <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown, n: unknown) => [v === null || v === undefined ? 'brak danych' : fmt(unit)(v as number), String(n)]} />
         {keys.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} />}
         {keys.map((k, i) => (
           <Line key={k.key} dataKey={k.key} name={k.label} stroke={SERIES[i % SERIES.length]} dot={{ r: 2 }} strokeWidth={1.5} connectNulls={false} isAnimationActive={false} />
@@ -59,7 +59,7 @@ export function BarsWithLine({ data, bar, line, height = 220 }: { data: Array<Re
         <XAxis dataKey="label" {...axis} />
         <YAxis yAxisId="l" {...axis} width={58} tickFormatter={fmt(bar.unit)} />
         <YAxis yAxisId="r" orientation="right" {...axis} width={44} tickFormatter={fmt(line.unit)} />
-        <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown, n: unknown) => [v === null || v === undefined ? 'unavailable' : String(n) === line.label ? fmt(line.unit)(v as number) : fmt(bar.unit)(v as number), String(n)]} />
+        <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown, n: unknown) => [v === null || v === undefined ? 'brak danych' : String(n) === line.label ? fmt(line.unit)(v as number) : fmt(bar.unit)(v as number), String(n)]} />
         <Legend wrapperStyle={{ fontSize: 11 }} />
         <Bar yAxisId="l" dataKey={bar.key} name={bar.label} fill="var(--accent)" maxBarSize={28} isAnimationActive={false} />
         <Line yAxisId="r" dataKey={line.key} name={line.label} stroke="var(--info)" dot={{ r: 2 }} connectNulls={false} isAnimationActive={false} />

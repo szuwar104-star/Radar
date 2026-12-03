@@ -1,76 +1,76 @@
-# Data sources
+# Źródła danych
 
-Researched 3 December 2026 against each provider's public documentation and pricing pages. Plans change — re-verify before relying on a limit. **Nothing in this table has been tested live from this repository yet** (the build environment could not reach provider hosts); every adapter is unit-tested against documented response shapes with mocked HTTP.
+Stan na 3 grudnia 2026, na podstawie publicznej dokumentacji i cenników dostawców. Plany się zmieniają — przed oparciem się na limicie sprawdź go ponownie. **Żadna pozycja z tej tabeli nie była jeszcze testowana na żywo z tego repozytorium** (środowisko budowania nie miało dostępu do serwerów dostawców); każda integracja jest przetestowana na udokumentowanym formacie odpowiedzi z symulowanym HTTP.
 
-## Summary
+## Podsumowanie
 
-| Provider | Free-plan limits | What we use it for | Status in code | Licence notes |
+| Dostawca | Limity darmowego planu | Do czego używamy | Stan w kodzie | Licencja |
 |---|---|---|---|---|
-| **SEC EDGAR** | No key. Fair access ≤ 10 req/s per user across all machines; declared `User-Agent` with contact e-mail required | Company universe (US registrants), filings list, **XBRL fundamentals** (10-K/10-Q/20-F) | **Primary** for fundamentals. Implemented | US government data; free to use. Must respect rate policy or IP is throttled |
-| **Financial Modeling Prep** | 250 requests/day, end-of-day data, ~5 years of history, many endpoints restricted to a symbol subset; 500 MB/30-day bandwidth | Profile (sector/industry/description), EOD quote, daily price history, annual statements (cross-check) | Implemented; `financials`, `peers`, `news` marked **unverified** | Free plan is a **personal licence**. Displaying data to others needs a commercial plan |
-| **Finnhub** | 60 calls/min, US coverage. Stock candles are premium (HTTP 403 on free). No standardized financial statements on free | Real-time US quote, company profile, company news, peers, insider transactions (unverified) | Implemented | Free key: personal / non-commercial. Global fundamentals are an enterprise product |
-| **Alpha Vantage** | 25 requests/day, 5/min | Fallback only | Listed, **not integrated** (all capabilities unavailable) | — |
-| **Twelve Data** | Basic: 8 credits/min, 800/day, US markets only (3 markets) | Future: international prices once on a paid tier | Listed, **not integrated** | Basic plan = internal, non-display usage |
-| **EODHD** | 20 calls/day, 1 year EOD; fundamentals cost 10 calls each | Future global coverage evaluation | Listed, **not integrated** | Commercial use requires a custom plan |
+| **SEC EDGAR** | Bez klucza. Fair access: maks. 10 zapytań/s na użytkownika, łącznie ze wszystkich maszyn; wymagany `User-Agent` z adresem e-mail | Lista spółek (emitenci z USA), lista raportów, **fundamenty XBRL** (10-K/10-Q/20-F) | **Główne** źródło fundamentów. Zbudowane | Dane rządu USA, do swobodnego użytku. Trzeba przestrzegać limitu, inaczej adres IP zostanie zdławiony |
+| **Financial Modeling Prep** | 250 zapytań/dzień, dane na koniec dnia, ok. 5 lat historii, wiele endpointów tylko dla wybranych symboli; 500 MB transferu na 30 dni | Profil (sektor, branża, opis), notowanie EOD, historia cen dziennych, roczne sprawozdania (kontrola krzyżowa) | Zbudowane; `financials`, `peers`, `news` oznaczone jako **niezweryfikowane** | Darmowy plan to **licencja osobista**. Pokazywanie danych innym wymaga planu komercyjnego |
+| **Finnhub** | 60 zapytań/min, tylko USA. Świece (historia cen) są płatne (HTTP 403 w darmowym planie). Brak ustandaryzowanych sprawozdań | Notowania USA w czasie rzeczywistym, profil, wiadomości, konkurencja, transakcje insiderów (niezweryfikowane) | Zbudowane | Darmowy klucz: użytek osobisty, niekomercyjny. Globalne fundamenty to produkt dla dużych firm |
+| **Alpha Vantage** | 25 zapytań/dzień, 5/min | Tylko zapas | Na liście, **niepodłączone** (wszystkie możliwości niedostępne) | — |
+| **Twelve Data** | Basic: 8 kredytów/min, 800/dzień, tylko rynki USA | W przyszłości: ceny międzynarodowe w planie płatnym | Na liście, **niepodłączone** | Plan Basic = użytek wewnętrzny, bez prezentowania danych |
+| **EODHD** | 20 zapytań/dzień, 1 rok notowań EOD; fundamenty kosztują 10 zapytań | Ocena pod kątem przyszłego pokrycia globalnego | Na liście, **niepodłączone** | Użytek komercyjny wymaga indywidualnego planu |
 
-## Why SEC is the backbone
+## Dlaczego SEC jest podstawą
 
-It is the only free source with **full multi-year statements for thousands of companies**:
+To jedyne darmowe źródło **pełnych, wieloletnich sprawozdań dla tysięcy spółek**:
 
-- `company_tickers_exchange.json` → ~10k listed US registrants (CIK, ticker, exchange) in one request.
-- `companyfacts/CIK##########.json` → every XBRL fact the company ever filed, in one request per company.
-- At 8 req/s, 2 requests per company (submissions + companyfacts) → the whole universe can be refreshed in well under a day of request budget. The binding constraint is Cloudflare D1 writes, not SEC.
+- `company_tickers_exchange.json` → ok. 10 tys. emitentów notowanych w USA (CIK, ticker, giełda) w jednym zapytaniu.
+- `companyfacts/CIK##########.json` → wszystkie dane XBRL, jakie spółka kiedykolwiek złożyła, w jednym zapytaniu na spółkę.
+- Przy 8 zapytaniach/s i 2 zapytaniach na spółkę (submissions + companyfacts) cała baza mieści się w dużo mniej niż dobie limitu. Wąskim gardłem są zapisy do Cloudflare D1, nie SEC.
 
-FMP's 250 calls/day cannot cover a universe; it is used for profile enrichment (sector, description) and price history on watched or screened companies only.
+250 zapytań dziennie w FMP nie wystarczy na całą bazę; FMP służy do uzupełniania profilu (sektor, opis) i historii cen dla spółek obserwowanych i wybranych w skanerze.
 
-## Prices: the main free-tier gap
+## Ceny: główna luka darmowych planów
 
-| Need | Free option | Limitation |
+| Potrzeba | Darmowa opcja | Ograniczenie |
 |---|---|---|
-| Latest price, US | Finnhub `/quote` (60/min) | Personal use only |
-| Daily history | FMP `/historical-price-eod/full` | 250 calls/day shared with all FMP calls |
-| International prices | — | No adequate free source verified. Twelve Data Grow ($29/mo, 27 markets) or EODHD (from $19.99/mo) are the realistic options |
-| Index levels | — | Not available on configured free plans → Overview shows "unavailable" |
-| Earnings calendar | Finnhub `/calendar/earnings` | Not yet verified on free plan → shown as unavailable |
+| Ostatnia cena, USA | Finnhub `/quote` (60/min) | Tylko użytek osobisty |
+| Historia dzienna | FMP `/historical-price-eod/full` | 250 zapytań/dzień wspólne dla wszystkich zapytań FMP |
+| Ceny spoza USA | — | Brak sprawdzonego darmowego źródła. Realne opcje: Twelve Data Grow (29 USD/mies., 27 rynków) lub EODHD (od 19,99 USD/mies.) |
+| Notowania indeksów | — | Niedostępne w skonfigurowanych darmowych planach → Przegląd rynku pokazuje „niedostępne” |
+| Kalendarz wyników | Finnhub `/calendar/earnings` | Jeszcze niesprawdzony w darmowym planie → pokazany jako niedostępny |
 
-**Market cap** is computed as `price × cover-page shares outstanding (dei:EntityCommonStockSharesOutstanding)`. If the quote currency differs from the reporting currency the value is withheld (no silent FX conversion).
+**Kapitalizacja** = `cena × liczba akcji z okładki raportu (dei:EntityCommonStockSharesOutstanding)`. Jeśli waluta notowania różni się od waluty sprawozdań, wartość nie jest pokazywana (żadnego cichego przeliczania kursów).
 
-## SEC XBRL normalization rules
+## Zasady normalizacji danych XBRL z SEC
 
-Implemented in `packages/core/src/sec/companyfacts.ts`, tested with a synthetic fixture.
+Implementacja: `packages/core/src/sec/companyfacts.ts`, testy na syntetycznym zestawie danych.
 
-| Topic | Rule |
+| Temat | Zasada |
 |---|---|
-| Concept selection | Ordered candidate list per field (e.g. revenue: `RevenueFromContractWithCustomerExcludingAssessedTax` → `Revenues` → `SalesRevenueNet` …). First concept with facts wins; choice stored in `field_sources` |
-| Taxonomy | `us-gaap` or `ifrs-full` — whichever has more concepts |
-| Currency | The monetary unit with the most facts; a warning is recorded if several exist |
-| Forms | Only 10-K, 10-Q, 20-F, 40-F (and amendments). 8-K exhibits and registration statements are ignored |
-| Fiscal calendar | Fiscal years = ~365-day facts. Quarter boundaries = end dates of YTD or 3-month facts. 52/53-week calendars handled with a ±4-day tolerance |
-| Quarterly flows | Use the reported 3-month fact. If missing (cash flow statements are YTD in 10-Qs) → **derived** as YTD(n) − YTD(n−1) |
-| Q4 | **Derived** as FY − 9M YTD. Marked in `derived_fields`, shown in italics, lowers signal confidence |
-| Non-additive items | EPS and share counts are never differenced; Q4 values stay NULL unless reported |
-| Restatements | The latest-filed value wins; `restated = 1` if any filing reported a different value for that period |
-| Fiscal labels | `fy`/`fp` from the **earliest** filing reporting that period (later filings repeat it as a comparative with their own `fy`) |
-| Gross profit | Derived as revenue − cost of revenue when not tagged |
-| Total debt | `LongTermDebtNoncurrent` + current portion (`DebtCurrent`, or `LongTermDebtCurrent` + `ShortTermBorrowings`). If no current-debt tag exists the flag `totalDebt:no-current-debt-tagged` is recorded. If no debt tags exist at all, debt is **NULL**, not zero — a known limitation for debt-free companies that tag nothing |
-| Total liabilities | Derived as assets − equity when not tagged (flagged) |
+| Wybór pojęcia | Uporządkowana lista kandydatów dla każdego pola (np. przychody: `RevenueFromContractWithCustomerExcludingAssessedTax` → `Revenues` → `SalesRevenueNet` …). Wygrywa pierwsze pojęcie z danymi; wybór zapisujemy w `field_sources` |
+| Taksonomia | `us-gaap` lub `ifrs-full` — ta, która ma więcej pojęć |
+| Waluta | Jednostka pieniężna z największą liczbą danych; jeśli jest kilka, zapisujemy ostrzeżenie |
+| Formularze | Tylko 10-K, 10-Q, 20-F, 40-F (i korekty). Załączniki do 8-K i prospekty są pomijane |
+| Kalendarz obrotowy | Lata obrotowe = okresy ok. 365-dniowe. Granice kwartałów = daty końcowe danych narastających lub 3-miesięcznych. Kalendarze 52/53-tygodniowe obsługujemy z tolerancją ±4 dni |
+| Przepływy kwartalne | Używamy raportowanej wartości 3-miesięcznej. Gdy jej brak (rachunek przepływów w 10-Q jest narastający) → **wyliczamy** jako narastająco(n) − narastająco(n−1) |
+| Q4 | **Wyliczane** jako rok − 9 miesięcy narastająco. Oznaczone w `derived_fields`, pokazane kursywą, obniża pewność sygnałów |
+| Pozycje nieaddytywne | EPS i liczby akcji nigdy nie są odejmowane; Q4 pozostaje pusty, jeśli nie był raportowany |
+| Korekty | Wygrywa wartość z najpóźniej złożonego raportu; `restated = 1`, jeśli którykolwiek raport podał inną wartość za ten okres |
+| Oznaczenie roku obrotowego | `fy`/`fp` z **najwcześniejszego** raportu dla danego okresu (późniejsze raporty powtarzają go jako dane porównawcze ze swoim `fy`) |
+| Zysk brutto | Wyliczany jako przychody − koszt sprzedaży, gdy nie jest oznaczony |
+| Zadłużenie | `LongTermDebtNoncurrent` + część bieżąca (`DebtCurrent` lub `LongTermDebtCurrent` + `ShortTermBorrowings`). Gdy brak oznaczenia długu bieżącego, zapisujemy flagę `totalDebt:no-current-debt-tagged`. Gdy nie ma żadnych oznaczeń długu, zadłużenie jest **puste, a nie zerowe** — znane ograniczenie dla spółek bez długu, które nic nie oznaczają |
+| Zobowiązania razem | Wyliczane jako aktywa − kapitał własny, gdy nie są oznaczone (z flagą) |
 
-## Provider disagreement rule
+## Zasada przy rozbieżności dostawców
 
-When FMP and SEC both report an annual figure and differ by more than 2%, both values are stored in `data_quality_checks.details_json`, the check is flagged `provider_conflict`, and **the SEC value is used** (documented rule: the regulatory filing takes precedence over a vendor's restatement or re-classification).
+Gdy FMP i SEC podają wartość roczną różniącą się o ponad 2%, obie wartości trafiają do `data_quality_checks.details_json`, kontrola dostaje typ `provider_conflict`, a **używamy wartości z SEC** (udokumentowana zasada: raport złożony do regulatora ma pierwszeństwo przed przeliczeniami dostawcy).
 
-## Capability detection
+## Wykrywanie możliwości
 
-Every adapter declares each capability as `available`, `unverified`, `not_configured` (no key) or `unavailable`. Calling an unavailable capability throws `CapabilityUnavailableError`; nothing is ever substituted. The Data Sources page renders this matrix live.
+Każda integracja deklaruje każdą możliwość jako `available` (dostępna), `unverified` (niezweryfikowana), `not_configured` (brak klucza) lub `unavailable` (niedostępna). Wywołanie niedostępnej możliwości zgłasza `CapabilityUnavailableError`; nic nie jest podstawiane. Strona Źródła danych pokazuje tę macierz na bieżąco.
 
-## Open items to verify with real keys
+## Do sprawdzenia z prawdziwymi kluczami
 
-1. FMP free: which of `income-statement?period=quarter`, `stock-peers`, `news/stock` return data vs. 402/403.
-2. Finnhub free: `/stock/insider-transactions` availability and history depth; `/calendar/earnings`.
-3. FMP `historical-price-eod/full` depth on free (documented as ~5 years).
-4. Whether Finnhub `/stock/profile2` returns `currency` reliably for ADRs.
+1. FMP darmowy: które z `income-statement?period=quarter`, `stock-peers`, `news/stock` zwracają dane, a które 402/403.
+2. Finnhub darmowy: dostępność i głębokość historii `/stock/insider-transactions`; `/calendar/earnings`.
+3. FMP: głębokość `historical-price-eod/full` w darmowym planie (udokumentowane ok. 5 lat).
+4. Czy Finnhub `/stock/profile2` wiarygodnie podaje `currency` dla ADR.
 
-## Licensing questions (need your decision)
+## Pytania licencyjne (wymagają Twojej decyzji)
 
-- **Personal use vs. public display.** FMP and Finnhub free keys are licensed for personal use. If EQUITY RADAR will be shown to anyone else (team, clients, public), commercial data licences are required. SEC data has no such restriction.
-- **AI reports containing provider data.** Sending FMP/Finnhub data to the Claude API and storing the generated text is processing for your own use; redistributing those reports may fall under the providers' redistribution clauses.
+- **Użytek osobisty czy udostępnianie innym.** Darmowe klucze FMP i Finnhub są na użytek osobisty. Jeśli EQUITY RADAR ma być pokazywany komukolwiek innemu (zespół, klienci, publicznie), potrzebne są komercyjne licencje na dane. Dane SEC nie mają takiego ograniczenia.
+- **Raporty AI zawierające dane dostawców.** Wysyłanie danych FMP/Finnhub do Claude API i zapisanie wygenerowanego tekstu to przetwarzanie na własny użytek; dalsze rozpowszechnianie takich raportów może podlegać zapisom dostawców o redystrybucji.

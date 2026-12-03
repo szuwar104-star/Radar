@@ -57,7 +57,7 @@ export async function computeCompany(env: Env, companyId: number): Promise<{ met
     )
     .bind(companyId)
     .first<CompanyRow>();
-  if (!c) throw new Error(`company ${companyId} not found`);
+  if (!c) throw new Error(`nie znaleziono spółki ${companyId}`);
 
   let periods = await loadPeriods(db, companyId, 'sec');
   if (periods.length === 0) periods = await loadPeriods(db, companyId, 'fmp');

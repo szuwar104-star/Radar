@@ -79,7 +79,7 @@ describe('DCF', () => {
   });
 
   it('warns when terminal value dominates', () => {
-    expect(runDcf({ ...base, discountRate: 0.05, terminalGrowth: 0.04 }).warnings.join(' ')).toMatch(/Terminal/);
+    expect(runDcf({ ...base, discountRate: 0.05, terminalGrowth: 0.04 }).warnings.join(' ')).toMatch(/rezydualn/);
   });
 
   it('builds scenarios only with sufficient inputs', () => {

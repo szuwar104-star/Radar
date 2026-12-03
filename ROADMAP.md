@@ -1,55 +1,55 @@
-# Roadmap
+# Plan prac
 
-Status as of 3 December 2026. ✅ built and tested · 🟡 built, needs live verification · ⬜ not started.
+Stan na 3 grudnia 2026. ✅ zbudowane i przetestowane · 🟡 zbudowane, wymaga sprawdzenia na żywych danych · ⬜ nierozpoczęte.
 
-## Decision needed: Workers Paid ($5/month)
+## Decyzja do podjęcia: Workers Paid (5 USD/mies.)
 
-The Workers Free plan allows 10 ms CPU per invocation and 50 D1 queries per invocation. Parsing one SEC companyfacts document and writing its ~150 statements does not fit. **Recommendation: Workers Paid ($5/month)**, which also raises D1 to 10 GB per DB and includes 50M rows written/month. Everything else (R2, Queues, Cron) stays within included allowances at the planned volumes. Without it, the app runs but fundamentals import will fail for most companies.
+Plan Workers Free pozwala na 10 ms czasu procesora i 50 zapytań do D1 na wywołanie. Odczyt jednego pliku companyfacts z SEC i zapis ok. 150 instrukcji się w tym nie mieszczą. **Rekomendacja: Workers Paid (5 USD/mies.)**, który dodatkowo zwiększa bazę D1 do 10 GB i obejmuje 50 mln zapisanych wierszy miesięcznie. Wszystko inne (R2, kolejki, Cron) zmieści się w limitach w cenie przy planowanych wolumenach. Bez tego aplikacja działa, ale import fundamentów nie powiedzie się dla większości spółek.
 
-## Phase 0 — Research & architecture ✅
+## Etap 0 — Rozpoznanie i architektura ✅
 README, ARCHITECTURE, DATA_SOURCES, DATABASE_SCHEMA, ROADMAP, `.env.example`.
 
-## Phase 1 — Foundation ✅ (deploy 🟡)
-React/Vite/Tailwind PWA (manifest, service worker, icons, offline page, online/offline indicator), design system (dark/light, dense tables), routing for all sections, Hono Worker, D1 migrations, R2, Queues + DLQ, Cron, auth, rate limiting, CI. Verified locally with `wrangler dev` (real workerd + local D1). Not yet deployed — needs your Cloudflare account.
+## Etap 1 — Fundamenty aplikacji ✅ (wdrożenie 🟡)
+PWA w React/Vite/Tailwind (manifest, service worker, ikony, strona offline, wskaźnik online/offline), system wyglądu (tryb ciemny i jasny, gęste tabele), nawigacja do wszystkich sekcji, Worker na Hono, migracje D1, R2, kolejki z kolejką błędów, Cron, logowanie, limit zapytań, CI. Polski interfejs, komunikaty, formatowanie liczb i raporty AI. Sprawdzone lokalnie przez `wrangler dev` (prawdziwy workerd + lokalna baza D1). Jeszcze niewdrożone — potrzebne Twoje konto Cloudflare.
 
-## Phase 2 — Market data integration ✅ / 🟡
-- ✅ Provider abstraction with capability detection; quota tracking; retries with backoff; pacing.
-- 🟡 SEC EDGAR (universe, submissions, companyfacts) — normalizer tested on a synthetic fixture; **must be run against real filings** and the concept map extended where gaps appear.
-- 🟡 FMP (profile, quote, EOD prices, annual statements, peers, news) and Finnhub (quote, profile, news, peers, insider).
-- ✅ Data provenance (`field_sources`, accession, derived fields, restatement flags), quality checks, provider-conflict rule.
-- ⬜ Profile enrichment job (sector/description from FMP for screened companies) — adapter exists, not yet scheduled.
+## Etap 2 — Integracja danych rynkowych ✅ / 🟡
+- ✅ Wspólna warstwa dostawców z wykrywaniem możliwości; pilnowanie limitów; ponawianie z rosnącym odstępem; dławienie tempa.
+- 🟡 SEC EDGAR (lista spółek, submissions, companyfacts) — normalizacja przetestowana na syntetycznych danych; **trzeba ją uruchomić na prawdziwych raportach** i uzupełnić listę pojęć tam, gdzie wyjdą luki.
+- 🟡 FMP (profil, notowanie, ceny EOD, roczne sprawozdania, konkurencja, wiadomości) i Finnhub (notowanie, profil, wiadomości, konkurencja, insiderzy).
+- ✅ Pochodzenie danych (`field_sources`, numery raportów, pola wyliczone, flagi korekt), kontrole jakości, zasada przy rozbieżności dostawców.
+- ⬜ Zadanie uzupełniające profil (sektor i opis z FMP dla spółek ze skanera) — integracja jest, nie jest jeszcze zaplanowana w harmonogramie.
 
-## Phase 3 — Stock screener ✅
-Database-driven filtering (any number of AND conditions, all fields configurable), sorting, pagination, search, saved screens, CSV export, compare (up to 6), freshness columns, NULL-safe filtering.
+## Etap 3 — Skaner akcji ✅
+Filtrowanie w bazie (dowolna liczba warunków łączonych przez „i”, wszystkie pola konfigurowalne), sortowanie, stronicowanie, wyszukiwanie, zapisane skany, eksport CSV (format polskiego Excela), porównanie (do 6 spółek), kolumny z datą danych, puste wartości nigdy nie spełniają warunku.
 
-## Phase 4 — Financial analysis ✅
-Fundamentals (annual/quarterly, 3/5/10y, values / YoY / sequential), charts, valuation lab (trailing multiples, bear/base/bull DCF from history, editable assumptions, peer table), Quality/Growth/Valuation/Risk scores with full breakdown, dilution & SBC page.
-- ⬜ Historical valuation multiples (needs price history aligned to periods).
-- ⬜ Forward P/E — deliberately unavailable until an estimates source is chosen.
+## Etap 4 — Analiza finansowa ✅
+Sprawozdania (roczne/kwartalne, 3/5/10 lat, wartości / r/r / kw/kw), wykresy, laboratorium wyceny (mnożniki historyczne, DCF w trzech scenariuszach z historii, edytowalne założenia, tabela konkurencji), oceny jakości/wzrostu/wyceny/ryzyka z pełnym rozbiciem, strona rozwodnienia i SBC.
+- ⬜ Historyczne mnożniki wyceny (wymagają historii cen dopasowanej do okresów).
+- ⬜ Prognozowane C/Z — celowo niedostępne do czasu wyboru źródła szacunków analityków.
 
-## Phase 5 — Growth radar ✅ (themes partial)
-Signal engine: revenue/earnings acceleration, gross/operating margin expansion, FCF turned positive, became profitable, capex increase, dilution warning. Themes: 20 seeded categories, evidence-required exposure linking, theme pages with metrics.
-- ⬜ Assisted theme discovery: candidate generation from SIC codes + filing text search, then evidence review (optionally Claude-assisted on selected candidates only).
-- ⬜ Backlog, guidance, contracts signals — require filing-text extraction (8-K / MD&A), not available in XBRL facts.
+## Etap 5 — Radar wzrostu ✅ (tematy częściowo)
+Silnik sygnałów: przyspieszenie przychodów i zysków, wzrost marży brutto i operacyjnej, FCF dodatni, osiągnięcie zysku, wzrost capex, ostrzeżenie o rozwodnieniu. Tematy: 20 kategorii na start, powiązanie spółki wymaga dowodu, strony tematów ze wskaźnikami.
+- ⬜ Wspomagane wyszukiwanie spółek do tematów: kandydaci z kodów SIC i wyszukiwania w treści raportów, potem weryfikacja dowodów (opcjonalnie z pomocą Claude tylko dla wybranych kandydatów).
+- ⬜ Sygnały o portfelu zamówień, prognozach i kontraktach — wymagają analizy treści raportów (8-K / MD&A), nie ma ich w danych XBRL.
 
-## Phase 6 — AI research ✅ / 🟡
-Structured source-referenced context, 20-section report, citation validation, input-hash caching, monthly budget, cost tracking, async queue, report history, Markdown/print export. 🟡 needs a live run with your API key to tune `max_output_tokens` and the prompt.
-- ⬜ Report comparison view (diff of two reports) — history exists, side-by-side not yet.
-- ⬜ Filing-text excerpts in context (MD&A, risk factors) so reports can cover business model and risks from primary sources.
-- ⬜ Batch API for scheduled re-research of watchlists (50% cheaper; only if you want automatic refreshes).
+## Etap 6 — Analizy AI ✅ / 🟡
+Uporządkowany kontekst z numerowanymi źródłami, raport w 20 sekcjach, weryfikacja odwołań, cache po hashu danych wejściowych, miesięczny budżet, śledzenie kosztów, kolejka asynchroniczna, historia raportów, eksport Markdown/druk, raporty po polsku (język do zmiany). 🟡 Wymaga uruchomienia z Twoim kluczem, aby dostroić `max_output_tokens` i prompt.
+- ⬜ Porównanie dwóch raportów obok siebie — historia jest, widoku porównania jeszcze nie ma.
+- ⬜ Fragmenty treści raportów (MD&A, czynniki ryzyka) w kontekście, żeby raporty opisywały model biznesowy i ryzyka na podstawie źródeł pierwotnych.
+- ⬜ Batch API do zaplanowanych ponownych analiz list obserwowanych (50% taniej; tylko jeśli chcesz automatycznych odświeżeń).
 
-## Phase 7 — Watchlists & alerts ✅
-Multiple watchlists, notes, performance since added, metrics, new-signal counts; alert rules (threshold, change, new signal, new filing, score change) on companies or watchlists, cron evaluation, deduplicated in-app events. Manual portfolio with per-currency totals and sector exposure.
-- ⬜ E-mail / push notifications (in-app only today).
+## Etap 7 — Obserwowane i alerty ✅
+Wiele list, notatki, zmiana od dodania, wskaźniki, liczba nowych sygnałów; reguły alertów (próg, zmiana, nowy sygnał, nowy raport, zmiana oceny) dla spółki lub listy, sprawdzanie przez Cron, zdarzenia w aplikacji bez duplikatów. Ręczny portfel z sumami w walutach i ekspozycją sektorową.
+- ⬜ Powiadomienia e-mail / push (na razie tylko w aplikacji).
 
-## Phase 8 — Global expansion ⬜
-IFRS (`ifrs-full`) facts for 20-F filers are already normalized. Next: choose a paid international provider (Twelve Data Grow or EODHD), add exchange metadata and FX, enable currency-normalized multiples. No global coverage is claimed until verified.
+## Etap 8 — Rynki globalne ⬜
+Dane IFRS (`ifrs-full`) dla spółek składających 20-F są już normalizowane. Dalej: wybór płatnego dostawcy międzynarodowego (Twelve Data Grow lub EODHD), dane giełd i kursy walut, mnożniki w jednej walucie. Pokrycia globalnego nie deklarujemy, dopóki nie zostanie sprawdzone.
 
-## Phase 9 — Polish ⬜
-Performance (screener virtualization above ~500 rows/page), accessibility audit, error-state review, production security review, load test of imports.
+## Etap 9 — Dopracowanie ⬜
+Wydajność (wirtualizacja skanera powyżej ok. 500 wierszy na stronę), audyt dostępności, przegląd stanów błędów, produkcyjny przegląd bezpieczeństwa, test obciążenia importu.
 
-## Next concrete steps once keys exist
-1. `wrangler d1 create`, `r2 bucket create`, `queues create` ×2, set secrets, deploy (README).
-2. Import universe → fundamentals for 50 companies → inspect Data Quality tab for concept-map gaps → extend `companyfacts.ts` candidates.
-3. Verify FMP/Finnhub "unverified" endpoints; update `supported` maps and `DATA_SOURCES.md`.
-4. Generate one AI report; review citations and cost.
+## Kolejne kroki po otrzymaniu kluczy
+1. `wrangler d1 create`, `r2 bucket create`, 2× `queues create`, ustawienie sekretów, wdrożenie (README).
+2. Import listy spółek → fundamenty dla 50 spółek → zakładka Jakość danych, aby znaleźć luki w mapowaniu pojęć → uzupełnienie kandydatów w `companyfacts.ts`.
+3. Sprawdzenie „niezweryfikowanych” endpointów FMP/Finnhub; aktualizacja map `supported` i `DATA_SOURCES.md`.
+4. Wygenerowanie jednego raportu AI; przegląd odwołań i kosztu.

@@ -13,23 +13,23 @@ export type InsiderCategory =
   | 'other';
 
 const CODE_MAP: Record<string, { category: InsiderCategory; label: string }> = {
-  P: { category: 'open_market_buy', label: 'Open-market or private purchase' },
-  S: { category: 'open_market_sell', label: 'Open-market or private sale' },
-  M: { category: 'option_exercise', label: 'Exercise/conversion of derivative (exempt)' },
-  X: { category: 'option_exercise', label: 'Exercise of in/at-the-money derivative' },
-  C: { category: 'option_exercise', label: 'Conversion of derivative security' },
-  F: { category: 'tax_withholding', label: 'Shares withheld to pay exercise price or tax' },
-  A: { category: 'grant_award', label: 'Grant or award from the company' },
-  G: { category: 'gift', label: 'Gift' },
-  D: { category: 'other', label: 'Disposition to the issuer' },
-  J: { category: 'other', label: 'Other acquisition or disposition' },
-  W: { category: 'other', label: 'Acquisition or disposition by will or laws of descent' },
-  I: { category: 'other', label: 'Discretionary transaction (Rule 16b-3(f))' },
+  P: { category: 'open_market_buy', label: 'Zakup na rynku lub prywatny' },
+  S: { category: 'open_market_sell', label: 'Sprzedaż na rynku lub prywatna' },
+  M: { category: 'option_exercise', label: 'Wykonanie/konwersja instrumentu pochodnego (zwolnione)' },
+  X: { category: 'option_exercise', label: 'Wykonanie opcji w pieniądzu / po cenie' },
+  C: { category: 'option_exercise', label: 'Konwersja instrumentu pochodnego' },
+  F: { category: 'tax_withholding', label: 'Akcje zatrzymane na zapłatę ceny wykonania lub podatku' },
+  A: { category: 'grant_award', label: 'Przydział lub nagroda od spółki' },
+  G: { category: 'gift', label: 'Darowizna' },
+  D: { category: 'other', label: 'Zbycie na rzecz emitenta' },
+  J: { category: 'other', label: 'Inne nabycie lub zbycie' },
+  W: { category: 'other', label: 'Nabycie lub zbycie w drodze spadku' },
+  I: { category: 'other', label: 'Transakcja uznaniowa (Rule 16b-3(f))' },
 };
 
 export function classifyInsiderCode(code: string | null | undefined): { category: InsiderCategory; label: string; isOpenMarket: boolean } {
   const c = (code ?? '').trim().toUpperCase();
-  const m = CODE_MAP[c] ?? { category: 'other' as const, label: c ? `Code ${c}` : 'Unknown' };
+  const m = CODE_MAP[c] ?? { category: 'other' as const, label: c ? `Kod ${c}` : 'Nieznany' };
   return { ...m, isOpenMarket: m.category === 'open_market_buy' || m.category === 'open_market_sell' };
 }
 

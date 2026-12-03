@@ -50,11 +50,11 @@ export async function verifySession(secret: string, token: string | undefined, n
 
 export async function login(c: Context<{ Bindings: Env; Variables: AppVariables }>): Promise<Response> {
   const { APP_PASSWORD, SESSION_SECRET } = c.env;
-  if (!APP_PASSWORD || !SESSION_SECRET) return c.json({ error: 'Authentication is not configured (APP_PASSWORD / SESSION_SECRET secrets).' }, 503);
+  if (!APP_PASSWORD || !SESSION_SECRET) return c.json({ error: 'Logowanie nie jest skonfigurowane (sekrety APP_PASSWORD / SESSION_SECRET).' }, 503);
   const body = (await c.req.json().catch(() => ({}))) as { password?: unknown };
   if (typeof body.password !== 'string' || !timingSafeEqual(body.password, APP_PASSWORD)) {
     await new Promise((r) => setTimeout(r, 400)); // slow brute force
-    return c.json({ error: 'Invalid credentials' }, 401);
+    return c.json({ error: 'Nieprawidłowe hasło' }, 401);
   }
   setCookie(c, COOKIE, await createSession(SESSION_SECRET), {
     httpOnly: true,
@@ -73,9 +73,9 @@ export function logout(c: Context): Response {
 
 export const requireAuth: MiddlewareHandler<{ Bindings: Env; Variables: AppVariables }> = async (c, next) => {
   const secret = c.env.SESSION_SECRET;
-  if (!secret) return c.json({ error: 'Authentication is not configured' }, 503);
+  if (!secret) return c.json({ error: 'Logowanie nie jest skonfigurowane' }, 503);
   const owner = await verifySession(secret, getCookie(c, COOKIE));
-  if (!owner) return c.json({ error: 'Unauthorized' }, 401);
+  if (!owner) return c.json({ error: 'Brak autoryzacji' }, 401);
   c.set('owner', owner);
   await next();
 };

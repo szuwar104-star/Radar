@@ -42,7 +42,7 @@ function App() {
     return () => window.removeEventListener('er:unauthorized', h);
   }, []);
 
-  if (me.isLoading) return <Loading label="Starting" />;
+  if (me.isLoading) return <Loading label="Uruchamianie" />;
   if (me.error || !me.data)
     return (
       <Login

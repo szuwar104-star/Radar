@@ -125,10 +125,10 @@ export function computeScore(model: ScoreModel, inputs: Record<string, Num>): Sc
         : 'low';
 
   const explanation = enough
-    ? `${model.label}: weighted average of ${categories.length} categories = ${round1(raw)}; ` +
-      `${Math.round(coverage * 100)}% of inputs available, so the score is pulled toward 50 by ` +
-      `${Math.round((1 - coverage) * 100)}% → ${value}. ${model.direction}`
-    : `Not scored: only ${Math.round(coverage * 100)}% of required inputs are available ` +
+    ? `${model.label}: średnia ważona ${categories.length} kategorii = ${fmt1(raw)}; ` +
+      `dostępne ${Math.round(coverage * 100)}% danych wejściowych, więc wynik jest przyciągany do 50 o ` +
+      `${Math.round((1 - coverage) * 100)}% → ${fmt1(value)}. ${model.direction}`
+    : `Brak oceny: dostępne jest tylko ${Math.round(coverage * 100)}% wymaganych danych ` +
       `(minimum ${Math.round(model.minCoverage * 100)}%).`;
 
   return {
@@ -153,8 +153,12 @@ export function selectModel(models: ScoreModel[], scoreType: ScoreType, sector: 
   const specific = s ? candidates.find((m) => m.sectors.some((x) => s.includes(x.toLowerCase()))) : undefined;
   const fallback = candidates.find((m) => m.sectors.length === 0);
   const chosen = specific ?? fallback;
-  if (!chosen) throw new Error(`No scoring model for ${scoreType}`);
+  if (!chosen) throw new Error(`Brak modelu oceny dla: ${scoreType}`);
   return chosen;
+}
+
+function fmt1(v: number | null): string {
+  return v === null ? '—' : String(round1(v)).replace('.', ',');
 }
 
 function round1(v: number): number {

@@ -40,7 +40,7 @@ describe('computeScore', () => {
     const r = computeScore({ ...toy, minCoverage: 0.6 }, { x: 1 });
     expect(r.value).toBeNull();
     expect(r.confidence).toBe('insufficient');
-    expect(r.explanation).toMatch(/Not scored/);
+    expect(r.explanation).toMatch(/Brak oceny/);
   });
 
   it('a missing value is not the same as zero', () => {
@@ -56,8 +56,8 @@ describe('model selection', () => {
     expect(selectModel(DEFAULT_MODELS, 'quality', 'Semiconductors').id).toBe('quality-default');
     expect(selectModel(DEFAULT_MODELS, 'quality', null).id).toBe('quality-default');
   });
-  it('risk direction is explicit: higher = more risk', () => {
-    expect(RISK_DEFAULT.direction).toMatch(/Higher = MORE risk/);
+  it('risk direction is explicit: higher = more risk (Polish label)', () => {
+    expect(RISK_DEFAULT.direction).toMatch(/Wyżej = WIĘKSZE ryzyko/);
   });
 });
 
