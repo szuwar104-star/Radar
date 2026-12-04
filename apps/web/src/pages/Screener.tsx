@@ -7,7 +7,7 @@ import { plSpolki } from '../lib/labels';
 import { fromApiFilters, isTextField, scaleFor, toApiFilters, type UiFilter } from '../lib/screener';
 import { Badge, Button, cx, Empty, ErrorBox, Input, Loading, Num, Panel, ScoreBar, Select, VerdictBadge } from '../components/ui';
 
-const DEFAULT_COLUMNS = ['symbol', 'name', 'verdict', 'sector', 'marketCap', 'price', 'revenueGrowthYoY', 'grossMargin', 'operatingMargin', 'fcfMargin', 'evToSales', 'pe', 'sharesGrowthYoY', 'growthScore', 'qualityScore', 'valuationScore', 'riskScore', 'fundamentalsAsOf'];
+const DEFAULT_COLUMNS = ['symbol', 'name', 'verdict', 'sector', 'marketCap', 'price', 'revenueGrowthYoY', 'revenueCagr3y', 'grossMargin', 'operatingMargin', 'fcfMargin', 'roic', 'roe', 'netDebtToEbitda', 'sharesGrowthYoY', 'evToSales', 'pe', 'qualityScore', 'growthScore', 'valuationScore', 'riskScore', 'fundamentalsAsOf'];
 const NUM_OPS: Array<[FilterOp, string]> = [['gt', '>'], ['gte', '≥'], ['lt', '<'], ['lte', '≤'], ['between', 'między'], ['notNull', 'ma wartość'], ['isNull', 'brak danych']];
 const TEXT_OPS: Array<[FilterOp, string]> = [['in', 'jedno z'], ['contains', 'zawiera'], ['notNull', 'ma wartość'], ['isNull', 'brak danych']];
 const GROUPS = [...new Set(SCREENER_FIELDS.map((f) => f.group))] as FieldGroup[];

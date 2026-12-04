@@ -1,5 +1,5 @@
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
-import { DASH, fmtByUnit, VERDICT_DISCLAIMER, VERDICT_LABEL, type FieldUnit, type VerdictCode } from '@equity-radar/core';
+import { DASH, fmtByUnit, isProvisionalVerdict, VERDICT_DISCLAIMER, VERDICT_LABEL, type FieldUnit, type VerdictCode } from '@equity-radar/core';
 
 export const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ');
 
@@ -190,9 +190,15 @@ export function Confirm({ label, onConfirm, children }: { label: string; onConfi
   );
 }
 
-/** KUPUJ / OBSERWUJ / UNIKAJ badge; null renders a neutral "brak danych". */
+/** KUPUJ / OBSERWUJ / UNIKAJ badge (or a provisional one before a price is known); null renders a neutral "brak danych". */
 export function VerdictBadge({ code }: { code: string | null | undefined }) {
-  const tone = { buy: 'pos', watch: 'warn', avoid: 'neg' } as const;
-  if (code !== 'buy' && code !== 'watch' && code !== 'avoid') return <Badge title={VERDICT_DISCLAIMER}>brak danych</Badge>;
-  return <Badge tone={tone[code as VerdictCode]} title={VERDICT_DISCLAIMER}>{VERDICT_LABEL[code as VerdictCode]}</Badge>;
+  const tone = { buy: 'pos', watch: 'warn', avoid: 'neg', strong_nv: 'pos', watch_nv: undefined } as const;
+  if (!code || !(code in VERDICT_LABEL)) return <Badge title={VERDICT_DISCLAIMER}>brak danych</Badge>;
+  const provisional = isProvisionalVerdict(code);
+  const title = provisional ? `Ocena wstępna z samych fundamentów (bez ceny i wyceny). ${VERDICT_DISCLAIMER}` : VERDICT_DISCLAIMER;
+  return (
+    <span className={provisional ? 'opacity-80' : undefined}>
+      <Badge tone={tone[code as VerdictCode]} title={title}>{VERDICT_LABEL[code as VerdictCode]}</Badge>
+    </span>
+  );
 }

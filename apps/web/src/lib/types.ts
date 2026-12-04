@@ -1,4 +1,4 @@
-import type { FinancialPeriod, ScoreResult, ScreenerField } from '@equity-radar/core';
+import type { FinancialPeriod, ScoreResult, ScreenerField, VerdictCode } from '@equity-radar/core';
 
 export type Row = Record<string, unknown>;
 
@@ -56,7 +56,7 @@ export interface CompanyDetail {
   insider: Array<Row & { insider_name: string; transaction_date: string | null; category: string; is_open_market: number; shares: number | null; price: number | null; value: number | null; transaction_code: string | null; provider_id: string; filing_date: string | null; position: string | null }>;
   dataQuality: Array<{ check_type: string; severity: string; field: string | null; message: string; detected_at: string }>;
   fieldSources: Array<{ provider_id: string; field: string; source_concept: string }>;
-  verdict: { code: 'buy' | 'watch' | 'avoid' | null; reasons: string[]; notes: string[]; computedAt: string } | null;
+  verdict: { code: VerdictCode | null; reasons: string[]; notes: string[]; computedAt: string } | null;
 }
 
 export type { FinancialPeriod, ScreenerField };

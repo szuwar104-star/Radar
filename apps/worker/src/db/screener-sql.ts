@@ -2,7 +2,7 @@ import { FIELD_BY_KEY, SCREENER_FIELDS, validateQuery, type ScreenerFilter } fro
 
 export type ValidQuery = ReturnType<typeof validateQuery>;
 
-const DEFAULT_COLUMNS = ['symbol', 'name', 'verdict', 'sector', 'marketCap', 'price', 'revenueGrowthYoY', 'grossMargin', 'operatingMargin', 'fcfMargin', 'evToSales', 'pe', 'sharesGrowthYoY', 'growthScore', 'qualityScore', 'valuationScore', 'riskScore', 'fundamentalsAsOf', 'priceAsOf'];
+const DEFAULT_COLUMNS = ['symbol', 'name', 'verdict', 'sector', 'marketCap', 'price', 'revenueGrowthYoY', 'revenueCagr3y', 'grossMargin', 'operatingMargin', 'fcfMargin', 'roic', 'roe', 'netDebtToEbitda', 'sharesGrowthYoY', 'evToSales', 'pe', 'qualityScore', 'growthScore', 'valuationScore', 'riskScore', 'fundamentalsAsOf', 'priceAsOf'];
 
 /**
  * Build a parameterised SQL query for the screener. Column names come only

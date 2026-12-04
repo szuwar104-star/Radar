@@ -31,10 +31,20 @@ describe('computeVerdict', () => {
     expect(computeVerdict({ ...base, valuation: 10, growth: 80 }).code).toBe('watch');
   });
 
-  it('no verdict when a needed score is missing', () => {
+  it('provisional verdict without a price', () => {
     const v = computeVerdict({ ...base, valuation: null });
+    expect(v.code).toBe('strong_nv');
+    expect(v.notes.at(-1)).toContain('wyceny');
+    expect(computeVerdict({ ...base, valuation: null, growth: 20 }).code).toBe('watch_nv');
+    // Price-independent red flags still mean UNIKAJ.
+    expect(computeVerdict({ ...base, valuation: null, quality: 20 }).code).toBe('avoid');
+    expect(computeVerdict({ ...base, valuation: null, sharesGrowthYoY: 0.2 }).code).toBe('avoid');
+  });
+
+  it('no verdict when quality or growth is missing', () => {
+    const v = computeVerdict({ ...base, growth: null });
     expect(v.code).toBeNull();
-    expect(v.notes[0]).toContain('wyceny');
+    expect(v.notes[0]).toContain('wzrostu');
   });
 
   it('missing risk keeps a good company at OBSERWUJ', () => {
