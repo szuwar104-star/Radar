@@ -47,7 +47,7 @@ export async function runScheduled(env: Env, cron: string): Promise<void> {
   }
 }
 
-async function enqueueQuotes(env: Env, where: string, limit: number) {
+export async function enqueueQuotes(env: Env, where: string, limit: number): Promise<number> {
   const { results } = await env.DB.prepare(
     `SELECT c.id AS companyId, s.id AS securityId, s.symbol FROM companies c
        JOIN securities s ON s.company_id = c.id AND s.is_primary = 1
@@ -60,6 +60,7 @@ async function enqueueQuotes(env: Env, where: string, limit: number) {
   const msgs: JobMessage[] = [];
   for (let i = 0; i < results.length; i += 20) msgs.push({ type: 'quotes.batch', items: results.slice(i, i + 20) });
   await sendAll(env, msgs);
+  return results.length;
 }
 
 export async function createJob(env: Env, kind: string, total: number | null, params?: unknown): Promise<number> {

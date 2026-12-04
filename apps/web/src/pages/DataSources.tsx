@@ -26,6 +26,7 @@ export default function DataSources() {
   const [limit, setLimit] = useState('50');
   const universe = useMutation({ mutationFn: () => api<{ jobId: number }>('/admin/import/universe', { method: 'POST' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }) });
   const fundamentals = useMutation({ mutationFn: () => api<{ jobId: number; queued: number }>('/admin/import/fundamentals', { method: 'POST', json: { limit: Number(limit) } }), onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }) });
+  const quotes = useMutation({ mutationFn: () => api<{ queued: number }>('/admin/import/quotes', { method: 'POST', json: { limit: 500 } }), onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }) });
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
   const caps = ['universe', 'profile', 'quote', 'historicalPrices', 'financials', 'news', 'insider', 'filings', 'peers'];
@@ -47,8 +48,12 @@ export default function DataSources() {
           {fundamentals.data && <span className="text-2xs text-pos">W kolejce: {fundamentals.data.queued} spółek (zadanie {fundamentals.data.jobId})</span>}
           {universe.data && <span className="text-2xs text-pos">Import listy spółek w kolejce (zadanie {universe.data.jobId})</span>}
         </div>
-        {(universe.error || fundamentals.error) && <div className="mt-2"><ErrorBox error={universe.error ?? fundamentals.error} /></div>}
-        <p className="mt-2 text-2xs text-faint">Zapytania do SEC są ograniczone do 8 na sekundę i mają zadeklarowany User-Agent. Odświeżanie działa codziennie według harmonogramu; obserwowane spółki mają pierwszeństwo.</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <Button onClick={() => quotes.mutate()} disabled={quotes.isPending}>Pobierz ceny (spółki z fundamentami)</Button>
+          {quotes.data && <span className="text-2xs text-pos">W kolejce: ceny {quotes.data.queued} spółek. Sygnał KUPUJ / OBSERWUJ / UNIKAJ pojawi się w ciągu kilku minut.</span>}
+        </div>
+        {(universe.error || fundamentals.error || quotes.error) && <div className="mt-2"><ErrorBox error={universe.error ?? fundamentals.error ?? quotes.error} /></div>}
+        <p className="mt-2 text-2xs text-faint">Zapytania do SEC są ograniczone do 8 na sekundę i mają zadeklarowany User-Agent. Odświeżanie działa codziennie według harmonogramu; obserwowane spółki mają pierwszeństwo. Ceny są potrzebne do oceny wyceny, a więc i do sygnału; automatycznie pobierają się w dni robocze po zamknięciu sesji w USA (23:30 czasu polskiego).</p>
       </Panel>
 
       <Panel dense title="Dostawcy">

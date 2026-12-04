@@ -163,6 +163,21 @@ describe('API flows', () => {
     expect(env.JOBS.sent).toHaveLength(0);
   });
 
+  it('queues quotes for companies with fundamentals on demand', async () => {
+    const env = makeEnv();
+    const call = await authed(env);
+    expect((await call('/api/admin/import/quotes', { method: 'POST' })).status).toBe(409); // no quote provider
+    const withKey = Object.assign(env, { FINNHUB_API_KEY: 'k' });
+    const call2 = await authed(withKey);
+    expect((await call2('/api/admin/import/quotes', { method: 'POST' })).status).toBe(409); // no fundamentals yet
+    await seedCompany(withKey);
+    await withKey.DB.prepare(`UPDATE companies SET fundamentals_updated_at = datetime('now')`).run();
+    const res = await call2('/api/admin/import/quotes', { method: 'POST', body: JSON.stringify({ limit: 10 }) });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { queued: number }).queued).toBe(1);
+    expect(withKey.JOBS.sent.some((m) => (m as { type: string }).type === 'quotes.batch')).toBe(true);
+  });
+
   it('refuses a fundamentals import when no companies exist yet', async () => {
     const env = makeEnv();
     const call = await authed(env);

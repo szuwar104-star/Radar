@@ -4,8 +4,8 @@ import type { AppVariables, Env } from '../env';
 import { loadPeriods } from '../db/repo';
 import { buildScreenerSql, toCsv } from '../db/screener-sql';
 import { BudgetExceededError, monthSpend, requestReport, aiModel } from '../ai/research';
-import { getProviders } from '../providers/registry';
-import { createJob, sendAll, startUniverseImport } from '../jobs/scheduler';
+import { getProviders, providersFor } from '../providers/registry';
+import { createJob, enqueueQuotes, sendAll, startUniverseImport } from '../jobs/scheduler';
 import { computeCompany } from '../jobs/compute';
 
 type App = { Bindings: Env; Variables: AppVariables };
@@ -491,6 +491,17 @@ api.post('/admin/import/fundamentals', async (c) => {
   const jobId = await createJob(c.env, 'fundamentals', results.length, { limit: n });
   await sendAll(c.env, results.map((r) => ({ type: 'company.fundamentals', jobId, companyId: r.id, cik: r.cik })));
   return c.json({ jobId, queued: results.length });
+});
+
+// Prices are needed for valuation, and so for the KUPUJ / OBSERWUJ / UNIKAJ signal. Normally fetched daily
+// after the US close; this lets the user fetch them right after a fundamentals import.
+api.post('/admin/import/quotes', async (c) => {
+  if (providersFor(c.env, 'quote').length === 0) throw new HttpError(409, 'Brak dostawcy notowań. Dodaj klucz FMP lub Finnhub w Cloudflare (Workers → radar → Settings → Variables and Secrets).');
+  const { limit } = (await c.req.json().catch(() => ({}))) as { limit?: number };
+  const n = Math.min(Math.max(Number(limit ?? 500), 1), 2000);
+  const queued = await enqueueQuotes(c.env, `c.fundamentals_updated_at IS NOT NULL`, n);
+  if (queued === 0) throw new HttpError(409, 'Żadna spółka nie ma jeszcze fundamentów. Najpierw uruchom import fundamentów.');
+  return c.json({ queued });
 });
 
 api.post('/admin/evaluate-alerts', async (c) => {
