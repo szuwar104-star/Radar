@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FIELD_BY_KEY, GROUP_LABEL, SCREENER_FIELDS, type FieldGroup, type FilterOp, type ScreenerFilter } from '@equity-radar/core';
+import { FIELD_BY_KEY, GROUP_LABEL, SCREEN_PRESETS, SCREENER_FIELDS, VERDICT_LABEL, type FieldGroup, type FilterOp, type ScreenerFilter, type VerdictCode } from '@equity-radar/core';
 import { api, downloadPost } from '../lib/api';
 import { plSpolki } from '../lib/labels';
 import { fromApiFilters, isTextField, scaleFor, toApiFilters, type UiFilter } from '../lib/screener';
@@ -99,7 +99,55 @@ export default function Screener() {
   const [showCols, setShowCols] = useState(false);
   const [saveName, setSaveName] = useState('');
   const [warn, setWarn] = useState<string | null>(null);
+  const [preset, setPreset] = useState<string | null>(null);
+  const [reportList, setReportList] = useState<string | null>(null);
   const pageSize = 50;
+
+  const loadPreset = (id: string) => {
+    const p = SCREEN_PRESETS.find((x) => x.id === id);
+    if (!p) return;
+    setUi(fromApiFilters(p.filters));
+    setApplied(p.filters);
+    setSort(p.sort);
+    setPreset(p.id);
+    setWarn(null);
+    setPage(1);
+  };
+
+  // Up to 50 companies from the current filters, as text to paste into a research report request.
+  const buildReportList = useMutation({
+    mutationFn: async () => {
+      const res = await api<ScreenResult>('/screener', {
+        method: 'POST',
+        json: { filters: applied, sort, page: 1, pageSize: 50, search: search || undefined, columns: ['symbol', 'name', 'verdict', 'sector', 'marketCap', 'qualityScore', 'growthScore', 'valuationScore'] },
+      });
+      const p = SCREEN_PRESETS.find((x) => x.id === preset);
+      const filtersText = applied
+        .map((f) => `${FIELD_BY_KEY.get(f.field)?.label ?? f.field} ${OP_SYMBOL[f.op] ?? f.op} ${Array.isArray(f.value) ? f.value.join('/') : typeof f.value === 'number' ? +(f.value / scaleFor(f.field).factor).toPrecision(6) + scaleFor(f.field).suffix : (f.value ?? '')}${f.value2 !== undefined ? `–${+(f.value2 / scaleFor(f.field).factor).toPrecision(6)}${scaleFor(f.field).suffix}` : ''}`)
+        .join('; ');
+      const score = (v: unknown) => (typeof v === 'number' ? Math.round(v) : '—');
+      const cap = (v: unknown) => (typeof v === 'number' ? `${(v / 1e9).toFixed(1).replace('.', ',')} mld USD` : 'kap. —');
+      const lines = res.rows.map((r) => {
+        const code = r.verdict as VerdictCode | null;
+        return `- ${String(r.symbol)}: ${String(r.name)} | ${String(r.sector ?? '—')} | ${cap(r.marketCap)} | sygnał ${code ? VERDICT_LABEL[code] : 'brak danych'} | jakość ${score(r.qualityScore)}, wzrost ${score(r.growthScore)}, wycena ${score(r.valuationScore)}`;
+      });
+      return [
+        `Lista z Equity Radar (${new Date().toISOString().slice(0, 10)}), ${res.rows.length} z ${res.total} spółek${p ? `, filtr: ${p.name}` : ''}.`,
+        filtersText ? `Warunki: ${filtersText}.` : 'Bez filtrów.',
+        'Przeanalizuj te spółki według mojego promptu. Twarde fundamenty są już przefiltrowane: skup się na katalizatorach, przewadze konkurencyjnej, rewizjach analityków, insiderach i wycenie.',
+        '',
+        ...lines,
+      ].join('\n');
+    },
+    onSuccess: async (text) => {
+      setReportList(text);
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        // Clipboard can be blocked; the text stays visible to copy by hand.
+      }
+    },
+  });
 
   const body = useMemo(() => ({ filters: applied, sort, page, pageSize, search: search || undefined, columns }), [applied, sort, page, search, columns]);
   const { data, error, isFetching } = useQuery({ queryKey: ['screener', body], queryFn: () => api<ScreenResult>('/screener', { method: 'POST', json: body }), placeholderData: keepPreviousData });
@@ -114,6 +162,7 @@ export default function Screener() {
     const { filters, incomplete } = toApiFilters(ui);
     setWarn(incomplete.length ? `Pominięto niekompletne filtry: ${incomplete.map((k) => FIELD_BY_KEY.get(k)?.label ?? k).join(', ')}` : null);
     setApplied(filters);
+    setPreset(null);
     setPage(1);
   };
   const toggleSort = (k: string) => setSort((s) => (s.field === k ? { field: k, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { field: k, dir: FIELD_BY_KEY.get(k)?.unit === 'text' ? 'asc' : 'desc' }));
@@ -148,6 +197,17 @@ export default function Screener() {
               </option>
             ))}
           </Select>
+          <Select value="" onChange={(e) => loadPreset(e.target.value)} className="w-56" aria-label="Gotowe filtry z Twoich promptów">
+            <option value="">Gotowe filtry z promptów…</option>
+            {SCREEN_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+          <Button onClick={() => buildReportList.mutate()} disabled={buildReportList.isPending} title="Kopiuje do schowka listę spółek z bieżącego filtra, gotową do wklejenia w czacie z prośbą o raport">
+            Lista do raportu
+          </Button>
           <Button onClick={() => downloadPost('/screener/export', { filters: applied, sort, search: search || undefined, columns }, 'equity-radar-skan.csv')}>Eksport CSV</Button>
           <Button disabled={selected.length < 2} onClick={() => nav(`/compare?ids=${selected.join(',')}`)}>
             Porównaj ({selected.length})
@@ -174,6 +234,7 @@ export default function Screener() {
             <FilterRow key={f.id} f={f} onChange={(n) => setUi((u) => u.map((x) => (x.id === f.id ? n : x)))} onRemove={() => setUi((u) => u.filter((x) => x.id !== f.id))} />
           ))}
           {warn && <p className="text-2xs text-warn">{warn}</p>}
+          {preset && <p className="text-2xs text-muted">{SCREEN_PRESETS.find((p) => p.id === preset)?.description}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-2 border-t border-line pt-2">
             <Input value={search} onChange={(e) => (setSearch(e.target.value), setPage(1))} placeholder="Filtruj po tickerze lub nazwie" className="w-56" />
             <div className="relative">
@@ -222,6 +283,21 @@ export default function Screener() {
       </Panel>
 
       {error && <ErrorBox error={error} />}
+      {buildReportList.error && <ErrorBox error={buildReportList.error} />}
+      {reportList && (
+        <Panel
+          dense
+          title="Lista do raportu"
+          subtitle="Skopiowana do schowka. Wklej ją w czacie projektu razem z wybranym promptem."
+          actions={
+            <Button size="sm" variant="ghost" onClick={() => setReportList(null)}>
+              Zamknij
+            </Button>
+          }
+        >
+          <textarea readOnly value={reportList} className="h-48 w-full resize-y rounded border border-line bg-transparent p-2 font-mono text-2xs" onFocus={(e) => e.currentTarget.select()} aria-label="Lista spółek do raportu" />
+        </Panel>
+      )}
 
       <Panel
         dense

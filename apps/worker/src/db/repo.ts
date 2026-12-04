@@ -79,13 +79,24 @@ export async function savePeriods(
   // Skip periods already stored from the same filing: D1 Free allows 100k rows written per day,
   // and rewriting unchanged history (plus its indexes) on every refresh used most of it.
   const { results: existing } = await db
-    .prepare(`SELECT period_type, period_end, accession, filed_at, derived_fields FROM financial_periods WHERE company_id = ?1 AND provider_id = ?2`)
+    .prepare(
+      `SELECT f.period_type, f.period_end, f.accession, f.filed_at, f.derived_fields, b.remaining_performance_obligation AS rpo
+         FROM financial_periods f LEFT JOIN balance_sheets b ON b.period_id = f.id
+        WHERE f.company_id = ?1 AND f.provider_id = ?2`,
+    )
     .bind(companyId, provider)
-    .all<{ period_type: string; period_end: string; accession: string | null; filed_at: string | null; derived_fields: string }>();
+    .all<{ period_type: string; period_end: string; accession: string | null; filed_at: string | null; derived_fields: string; rpo: number | null }>();
   const stored = new Map(existing.map((e) => [`${e.period_type}|${e.period_end}`, e]));
   periods = periods.filter((p) => {
     const e = stored.get(`${p.periodType}|${p.periodEnd}`);
-    return !e || e.accession !== (p.accession ?? null) || e.filed_at !== (p.filedAt ?? null) || e.derived_fields !== JSON.stringify(p.derivedFields);
+    return (
+      !e ||
+      e.accession !== (p.accession ?? null) ||
+      e.filed_at !== (p.filedAt ?? null) ||
+      e.derived_fields !== JSON.stringify(p.derivedFields) ||
+      // Backfill fields added later (RPO) once, for periods stored before they existed.
+      (e.rpo === null && p.balance.remainingPerformanceObligation !== null)
+    );
   });
   if (periods.length === 0) return 0;
   // 1. upsert period headers and fetch ids

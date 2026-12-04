@@ -49,6 +49,8 @@ export interface BalanceSheet {
   totalDebt: Num;
   shareholdersEquity: Num;
   sharesOutstanding: Num;
+  /** Remaining performance obligations (contracted backlog not yet recognised as revenue). */
+  remainingPerformanceObligation: Num;
 }
 
 export interface CashFlowStatement {
@@ -145,6 +147,8 @@ export const METRIC_KEYS = [
   // dilution
   'sharesGrowthYoY',
   'sharesGrowth3y',
+  // backlog
+  'rpoGrowthYoY',
   'sbc',
   'sbcToRevenue',
   'sbcToOcf',
@@ -191,6 +195,7 @@ export function emptyBalance(): BalanceSheet {
     totalDebt: null,
     shareholdersEquity: null,
     sharesOutstanding: null,
+    remainingPerformanceObligation: null,
   };
 }
 

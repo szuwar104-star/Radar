@@ -116,6 +116,7 @@ const BAL: Record<Exclude<keyof BalanceSheet, 'totalDebt' | 'shortTermDebt' | 'l
   totalLiabilities: D(['Liabilities'], ['Liabilities']),
   shareholdersEquity: D(['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'], ['EquityAttributableToOwnersOfParent', 'Equity']),
   sharesOutstanding: D(['CommonStockSharesOutstanding'], [], 'shares', false),
+  remainingPerformanceObligation: D(['RevenueRemainingPerformanceObligation'], []),
 };
 
 const DEBT = {

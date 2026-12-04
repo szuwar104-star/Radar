@@ -129,3 +129,34 @@ describe('screener query validation', () => {
     expect(toColumn('revenueCagr3y')).toBe('revenue_cagr3y');
   });
 });
+
+describe('backlog (RPO)', () => {
+  const withRpo = () => {
+    const facts = buildSyntheticCompanyFacts();
+    const gaap = facts.facts['us-gaap']!;
+    const equity = gaap.StockholdersEquity!.units.USD!;
+    // RPO grows much faster than revenue: 2024-09-30 (i=10) 1100M vs 2023-09-30 (i=6) 460M.
+    gaap.RevenueRemainingPerformanceObligation = { units: { USD: equity.map((f, i) => ({ ...f, val: (100 + i * i * 10) * 1e6 })) } };
+    return normalizeCompanyFacts(facts).periods;
+  };
+
+  it('reads RPO from SEC and computes its growth', async () => {
+    const { computeMetrics } = await import('../src/metrics');
+    const ps = withRpo();
+    const lastQ = ps.filter((p) => p.periodType === 'Q').at(-1)!;
+    expect(lastQ.balance.remainingPerformanceObligation).toBe(1100e6);
+    const m = computeMetrics({ periods: ps, quote: null, sharesOutstanding: null });
+    expect(m.rpoGrowthYoY?.value).toBeCloseTo(1100 / 460 - 1);
+  });
+
+  it('signals backlog growing faster than revenue', () => {
+    const s = detectSignals(withRpo()).find((x) => x.signalType === 'backlog_outpacing_revenue');
+    expect(s).toBeDefined();
+    expect(s!.currentValue).toBe(1100e6);
+    expect(s!.previousValue).toBe(460e6);
+  });
+
+  it('no backlog signal without RPO data', () => {
+    expect(detectSignals(periods).map((x) => x.signalType)).not.toContain('backlog_outpacing_revenue');
+  });
+});
