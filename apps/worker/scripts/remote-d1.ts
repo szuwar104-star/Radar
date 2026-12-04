@@ -66,6 +66,8 @@ export function inlineParams(sql: string, params: Value[]): string {
 export class RemoteD1 {
   private last = 0;
   calls = 0;
+  /** Sum of meta.rows_written reported by D1 (the quantity the Free plan limits to 100k/day). */
+  rowsWritten = 0;
   constructor(private o: RemoteD1Options) {}
 
   private async call(body: unknown): Promise<ApiResult[]> {
@@ -87,6 +89,7 @@ export class RemoteD1 {
       }
       const json = (await res.json()) as { success: boolean; errors?: Array<{ message: string }>; result?: ApiResult[] };
       if (!res.ok || !json.success) throw new Error(`D1 API ${res.status}: ${(json.errors ?? []).map((e) => e.message).join('; ') || 'unknown error'}`);
+      for (const r of json.result ?? []) this.rowsWritten += Number(r.meta?.rows_written ?? 0);
       return json.result ?? [];
     }
   }

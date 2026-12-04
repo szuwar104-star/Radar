@@ -52,7 +52,7 @@ export async function handleMessage(env: Env, msg: JobMessage): Promise<void> {
         const rawKey = `raw/sec/companyfacts/${msg.cik}/${new Date().toISOString().slice(0, 10)}.json`;
         await env.BUCKET.put(rawKey, JSON.stringify(fin.raw), { httpMetadata: { contentType: 'application/json' } });
         await savePeriods(env.DB, msg.companyId, 'sec', fin.periods, fin.conceptsUsed);
-        const filingStmts = parsed.filings.slice(0, 100).map((f) =>
+        const filingStmts = parsed.filings.slice(0, 20).map((f) =>
           env.DB.prepare(
             `INSERT INTO company_filings (company_id, provider_id, accession, form, filed_at, report_date, url, description) VALUES (?1, 'sec', ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT(provider_id, accession) DO NOTHING`,
@@ -81,6 +81,8 @@ export async function handleMessage(env: Env, msg: JobMessage): Promise<void> {
       const providers = providersFor(env, 'quote');
       if (!providers.length) throw new CapabilityUnavailableError('any', 'quote', 'no quote provider configured');
       for (const item of msg.items) {
+        let done = false;
+        let lastError: string | undefined;
         for (const p of providers) {
           try {
             const q = await p.getQuote(item.symbol);
@@ -92,12 +94,15 @@ export async function handleMessage(env: Env, msg: JobMessage): Promise<void> {
               .bind(item.securityId, q.price, q.currency, q.changePct, q.asOf, p.id)
               .run();
             await computeCompany(env, item.companyId);
+            done = true;
             break;
           } catch (e) {
+            lastError = `${item.symbol}: ${String(e)}`.slice(0, 300);
             if (e instanceof QuotaExhaustedError) continue;
             await logJobError(env, p.id, item.symbol, String(e));
           }
         }
+        await jobProgress(env, msg.jobId, done, done ? undefined : lastError ?? `${item.symbol}: brak notowania`);
       }
       return;
     }

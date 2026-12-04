@@ -36,18 +36,21 @@ export async function runScheduled(env: Env, cron: string): Promise<void> {
   }
 
   if (cron === '*/30 14-21 * * MON-FRI') {
-    await enqueueQuotes(env, `c.priority > 0`, 200);
+    await enqueueQuotes(env, `c.priority > 0`, 30); // 16 runs a day: keep within the D1 Free write limit
     return;
   }
 
   if (cron === '30 22 * * MON-FRI') {
-    const limit = await setting('sync.eod_quotes_per_day', 1500);
-    await enqueueQuotes(env, `c.fundamentals_updated_at IS NOT NULL`, limit);
+    const limit = await setting('sync.eod_quotes_per_day', 400);
+    await enqueueQuotes(env, `c.fundamentals_updated_at IS NOT NULL`, limit, { trackJob: true });
     await env.JOBS.send({ type: 'alerts.evaluate' });
   }
 }
 
-export async function enqueueQuotes(env: Env, where: string, limit: number): Promise<number> {
+// Small batches: each quote also recomputes the company's scores, and Workers Free allows only 10 ms CPU per message.
+const QUOTES_PER_MESSAGE = 5;
+
+export async function enqueueQuotes(env: Env, where: string, limit: number, opts: { trackJob?: boolean } = {}): Promise<number> {
   const { results } = await env.DB.prepare(
     `SELECT c.id AS companyId, s.id AS securityId, s.symbol FROM companies c
        JOIN securities s ON s.company_id = c.id AND s.is_primary = 1
@@ -57,8 +60,10 @@ export async function enqueueQuotes(env: Env, where: string, limit: number): Pro
   )
     .bind(limit)
     .all<{ companyId: number; securityId: number; symbol: string }>();
+  if (results.length === 0) return 0;
+  const jobId = opts.trackJob ? await createJob(env, 'quotes', results.length, { limit }) : undefined;
   const msgs: JobMessage[] = [];
-  for (let i = 0; i < results.length; i += 20) msgs.push({ type: 'quotes.batch', items: results.slice(i, i + 20) });
+  for (let i = 0; i < results.length; i += QUOTES_PER_MESSAGE) msgs.push({ type: 'quotes.batch', jobId, items: results.slice(i, i + QUOTES_PER_MESSAGE) });
   await sendAll(env, msgs);
   return results.length;
 }
