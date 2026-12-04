@@ -3,6 +3,9 @@ name = "radar" # musi być taka sama jak nazwa Workera w panelu Cloudflare
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
+# Zachowaj zmienne ustawione w panelu Cloudflare (np. klucze FMP/Finnhub, APP_PASSWORD) przy każdym wdrożeniu.
+# Bez tego "wrangler deploy" zastępuje je tylko tym, co jest w [vars] poniżej.
+keep_vars = true
 
 # Zbudowana PWA (apps/web/dist) jest serwowana przez ten sam Worker. Dla /api/* najpierw uruchamia się Worker.
 [assets]
