@@ -171,6 +171,21 @@ describe('API flows', () => {
     expect(env.JOBS.sent).toHaveLength(0);
   });
 
+  it('stores a screening verdict and returns it with the company', async () => {
+    const env = makeEnv();
+    const { companyId } = await seedCompany(env);
+    await computeCompany(env, companyId);
+    const row = await env.DB.prepare(`SELECT verdict, reasons_json FROM company_verdicts WHERE company_id = ?1`).bind(companyId).first<{ verdict: string | null; reasons_json: string }>();
+    expect(row).not.toBeNull();
+    const parsed = JSON.parse(row!.reasons_json) as { reasons: string[]; notes: string[] };
+    expect(parsed.reasons.length + parsed.notes.length).toBeGreaterThan(0);
+    const call = await authed(env);
+    const res = await call(`/api/companies/${companyId}`);
+    const body = (await res.json()) as { verdict: { code: string | null; reasons: string[]; notes: string[] } | null };
+    expect(body.verdict).not.toBeNull();
+    expect(body.verdict!.code).toBe(row!.verdict);
+  });
+
   it('screener endpoint, saved screens, watchlists and alerts', async () => {
     const env = makeEnv();
     const { companyId } = await seedCompany(env);

@@ -4,6 +4,7 @@ import {
   detectSignals,
   insiderNetBuyScore,
   scoreCompany,
+  computeVerdict,
   type Quote,
 } from '@equity-radar/core';
 import type { Env } from '../env';
@@ -95,6 +96,13 @@ export async function computeCompany(env: Env, companyId: number): Promise<{ met
     volatility1y: c.volatility_1y,
     insiderNetBuyScore: insiderNetBuyScore(insiders.map((t) => ({ code: t.code, shares: t.shares, price: t.price, plan10b5_1: t.plan_10b5_1 === 1 }))),
   });
+  const verdict = computeVerdict({
+    quality: scores.quality.value,
+    growth: scores.growth.value,
+    valuation: scores.valuation.value,
+    risk: scores.risk.value,
+    sharesGrowthYoY: metrics.sharesGrowthYoY?.value ?? null,
+  });
   const signals = detectSignals(periods);
   const issues = checkPeriods(periods);
 
@@ -102,6 +110,12 @@ export async function computeCompany(env: Env, companyId: number): Promise<{ met
     ...metricStatements(db, companyId, metrics),
     ...scoreStatements(db, companyId, Object.values(scores)),
     ...signalStatements(db, companyId, signals),
+    db
+      .prepare(
+        `INSERT INTO company_verdicts (company_id, verdict, reasons_json, computed_at) VALUES (?1, ?2, ?3, datetime('now'))
+         ON CONFLICT(company_id) DO UPDATE SET verdict = excluded.verdict, reasons_json = excluded.reasons_json, computed_at = excluded.computed_at`,
+      )
+      .bind(companyId, verdict.code, JSON.stringify({ reasons: verdict.reasons, notes: verdict.notes })),
     ...issues.map((i) =>
       db
         .prepare(

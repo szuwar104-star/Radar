@@ -1,11 +1,11 @@
 import { Fragment, lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FIELD_BY_KEY, fmtDec, fmtPct, safeDiv, type FinancialPeriod, type DcfResult, type ScenarioSet } from '@equity-radar/core';
+import { FIELD_BY_KEY, fmtDec, fmtPct, safeDiv, VERDICT_DISCLAIMER, type FinancialPeriod, type DcfResult, type ScenarioSet } from '@equity-radar/core';
 import { api } from '../lib/api';
 import type { CompanyDetail, MetricRow, ScoreRow } from '../lib/types';
 import { SIGNAL_PL, STATUS_PL } from '../lib/labels';
-import { Badge, Button, cx, Empty, ErrorBox, Freshness, Input, Loading, Num, Panel, ScoreBar, Select, Stat, Tabs, Unavailable } from '../components/ui';
+import { Badge, Button, cx, Empty, ErrorBox, Freshness, Input, Loading, Num, Panel, ScoreBar, Select, Stat, Tabs, Unavailable, VerdictBadge } from '../components/ui';
 
 const Charts = {
   SeriesBars: lazy(() => import('../components/charts').then((m) => ({ default: m.SeriesBars }))),
@@ -706,6 +706,7 @@ export default function Company() {
         </div>
       </div>
 
+      <VerdictPanel verdict={data.verdict} />
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
 
       {tab === 'overview' && (
@@ -839,5 +840,27 @@ export default function Company() {
       )}
       <p className="text-2xs text-faint">Oceny i modele opisują dane historyczne oraz podane założenia. Nie są prognozami ani rekomendacjami.</p>
     </div>
+  );
+}
+
+function VerdictPanel({ verdict }: { verdict: CompanyDetail['verdict'] }) {
+  if (!verdict) return null;
+  return (
+    <Panel dense title={<span className="flex items-center gap-2">Sygnał <VerdictBadge code={verdict.code} /></span>} subtitle={VERDICT_DISCLAIMER}>
+      <div className="grid gap-2 text-xs sm:grid-cols-2">
+        {verdict.reasons.length > 0 && (
+          <div>
+            <div className="mb-1 text-2xs uppercase tracking-wide text-muted">{verdict.code === 'avoid' ? 'Dlaczego unikać' : 'Za'}</div>
+            <ul className="list-disc space-y-0.5 pl-4">{verdict.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+          </div>
+        )}
+        {verdict.notes.length > 0 && (
+          <div>
+            <div className="mb-1 text-2xs uppercase tracking-wide text-muted">{verdict.code === null ? 'Czego brakuje' : 'Czego brakuje do KUPUJ'}</div>
+            <ul className="list-disc space-y-0.5 pl-4">{verdict.notes.map((r) => <li key={r}>{r}</li>)}</ul>
+          </div>
+        )}
+      </div>
+    </Panel>
   );
 }
