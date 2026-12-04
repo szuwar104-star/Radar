@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Env } from '../src/env';
 import type { JobMessage } from '../src/jobs/messages';
-import { handleMessage } from '../src/jobs/handlers';
+import { handleMessage, isPermanent, logJobError } from '../src/jobs/handlers';
 import { createJob } from '../src/jobs/scheduler';
 import { RemoteD1 } from './remote-d1';
 
@@ -55,7 +55,10 @@ const env = {
 async function main() {
   const where = onlyCiks.length
     ? `cik IN (${onlyCiks.map((c: string) => `'${c.replace(/\D/g, '').padStart(10, '0')}'`).join(', ')})`
-    : `cik IS NOT NULL AND (fundamentals_updated_at IS NULL OR fundamentals_updated_at < datetime('now', '-20 days') OR priority > 0)`;
+    : `cik IS NOT NULL AND (fundamentals_updated_at IS NULL OR fundamentals_updated_at < datetime('now', '-20 days') OR priority > 0)
+       -- Skip companies SEC has no XBRL data for (mostly foreign ADRs): retry them once a month, not every day.
+       AND NOT EXISTS (SELECT 1 FROM job_errors e WHERE e.subject = CAST(companies.id AS TEXT)
+                       AND e.message LIKE 'company.fundamentals: %404%' AND e.created_at > datetime('now', '-30 days'))`;
   const { results } = await db
     .prepare(`SELECT id, cik, name FROM companies WHERE ${where} ORDER BY priority DESC, fundamentals_updated_at IS NOT NULL, fundamentals_updated_at, id LIMIT ?1`)
     .bind(limit)
@@ -69,6 +72,7 @@ async function main() {
 
   let ok = 0;
   let failed = 0;
+  let skipped = 0;
   for (const [n, c] of results.entries()) {
     const started = Date.now();
     try {
@@ -80,10 +84,12 @@ async function main() {
     } catch (e) {
       pending.length = 0;
       failed++;
+      await logJobError(env, 'sec', String(c.id), `company.fundamentals: ${String(e)}`).catch(() => undefined);
+      if (isPermanent(e)) skipped++;
       console.log(`[${n + 1}/${results.length}] ✗ ${c.name} (CIK ${c.cik}): ${String(e).slice(0, 300)}`);
     }
   }
-  console.log(`Done: ${ok} imported, ${failed} failed, ${db.calls} D1 API calls.`);
+  console.log(`Done: ${ok} imported, ${failed} failed (${skipped} without SEC data, skipped for 30 days), ${db.calls} D1 API calls.`);
   if (ok === 0) process.exit(1);
 }
 
