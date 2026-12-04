@@ -856,7 +856,7 @@ function VerdictPanel({ verdict }: { verdict: CompanyDetail['verdict'] }) {
         )}
         {verdict.notes.length > 0 && (
           <div>
-            <div className="mb-1 text-2xs uppercase tracking-wide text-muted">{verdict.code === null ? 'Czego brakuje' : 'Czego brakuje do KUPUJ'}</div>
+            <div className="mb-1 text-2xs uppercase tracking-wide text-muted">{verdict.code === null ? 'Czego brakuje' : verdict.code === 'strong_nv' || verdict.code === 'watch_nv' ? 'Czego brakuje do pełnej oceny' : 'Czego brakuje do KUPUJ'}</div>
             <ul className="list-disc space-y-0.5 pl-4">{verdict.notes.map((r) => <li key={r}>{r}</li>)}</ul>
           </div>
         )}

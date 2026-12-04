@@ -106,7 +106,7 @@ export const SCREENER_FIELDS: ScreenerField[] = [
   F('sbcToRevenue', 'SBC / przychody', 'Dilution', 'pct'),
   F('sbcToOcf', 'SBC / przepł. operac.', 'Dilution', 'pct'),
 
-  F('verdict', 'Sygnał', 'Scores', 'text', undefined, 'KUPUJ / OBSERWUJ / UNIKAJ według stałych reguł z ocen jakości, wzrostu, wyceny, ryzyka i rozwodnienia. Nie jest poradą inwestycyjną.'),
+  F('verdict', 'Sygnał', 'Scores', 'text', undefined, 'KUPUJ / OBSERWUJ / UNIKAJ według stałych reguł z ocen jakości, wzrostu, wyceny, ryzyka i rozwodnienia. Bez ceny: ocena wstępna z samych fundamentów („MOCNE · BEZ WYCENY” albo „OBSERWUJ · BEZ WYCENY”). Nie jest poradą inwestycyjną.'),
   F('qualityScore', 'Jakość', 'Scores', 'score', true),
   F('growthScore', 'Wzrost', 'Scores', 'score', true),
   F('valuationScore', 'Wycena', 'Scores', 'score', true),
