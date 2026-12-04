@@ -16,7 +16,7 @@ interface Status {
 
 const tone = (s: string) => (s === 'available' ? 'pos' : s === 'unverified' ? 'warn' : s === 'not_configured' ? 'info' : 'neutral') as 'pos';
 
-const JOB_PL: Record<string, string> = { universe: 'lista spółek', fundamentals: 'fundamenty', prices: 'ceny', signals: 'sygnały', scores: 'oceny', alerts: 'alerty', report: 'raport' };
+const JOB_PL: Record<string, string> = { universe: 'lista spółek', fundamentals: 'fundamenty', prices: 'historia cen', quotes: 'ceny', signals: 'sygnały', scores: 'oceny', alerts: 'alerty', report: 'raport' };
 const CAP_PL: Record<string, string> = { universe: 'lista spółek', profile: 'profil', quote: 'notowania', historicalPrices: 'historia cen', financials: 'sprawozdania', news: 'wiadomości', insider: 'insiderzy', filings: 'raporty', peers: 'konkurencja' };
 const CAPSTATUS_PL: Record<string, string> = { available: 'dostępne', unverified: 'niezweryfikowane', not_configured: 'brak klucza', unavailable: 'niedostępne' };
 
@@ -26,7 +26,7 @@ export default function DataSources() {
   const [limit, setLimit] = useState('50');
   const universe = useMutation({ mutationFn: () => api<{ jobId: number }>('/admin/import/universe', { method: 'POST' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }) });
   const fundamentals = useMutation({ mutationFn: () => api<{ jobId: number; queued: number }>('/admin/import/fundamentals', { method: 'POST', json: { limit: Number(limit) } }), onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }) });
-  const quotes = useMutation({ mutationFn: () => api<{ queued: number }>('/admin/import/quotes', { method: 'POST', json: { limit: 500 } }), onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }) });
+  const quotes = useMutation({ mutationFn: () => api<{ queued: number }>('/admin/import/quotes', { method: 'POST', json: { limit: 300 } }), onSuccess: () => qc.invalidateQueries({ queryKey: ['admin'] }) });
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
   const caps = ['universe', 'profile', 'quote', 'historicalPrices', 'financials', 'news', 'insider', 'filings', 'peers'];

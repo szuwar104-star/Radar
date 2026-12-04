@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeCompanyFacts } from '@equity-radar/core';
 import { buildSyntheticCompanyFacts } from '../../../packages/core/test/fixtures/synthetic-companyfacts';
 import { makeEnv } from './d1-shim';
-import { loadPeriods, savePeriods, universeStatements } from '../src/db/repo';
+import { KEEP_FY, KEEP_Q, loadPeriods, recentPeriods, savePeriods, universeStatements } from '../src/db/repo';
 import { computeCompany } from '../src/jobs/compute';
 import { handleMessage } from '../src/jobs/handlers';
 import { evaluateAlerts } from '../src/jobs/alerts';
@@ -61,6 +61,27 @@ describe('persistence', () => {
     expect(q.income.sharesDilutedWeighted).toBeNull(); // null survives the round trip
     const src = await env.DB.prepare(`SELECT source_concept FROM field_sources WHERE company_id = ?1 AND field = 'income.revenue'`).bind(companyId).first<{ source_concept: string }>();
     expect(src!.source_concept).toMatch(/^us-gaap:/);
+  });
+});
+
+describe('D1 write budget', () => {
+  const changes = (env: ReturnType<typeof makeEnv>) =>
+    ((env.DB as unknown as { db: { prepare(s: string): { get(): { n: number } } } }).db.prepare('SELECT total_changes() AS n').get()).n;
+
+  it('keeps only recent periods and skips unchanged rows on refresh', async () => {
+    const env = makeEnv();
+    const { companyId } = await seedCompany(env);
+    const r = normalizeCompanyFacts(buildSyntheticCompanyFacts());
+    const { results } = await env.DB.prepare(`SELECT period_type, COUNT(*) AS n FROM financial_periods WHERE company_id = ?1 GROUP BY period_type`).bind(companyId).all<{ period_type: string; n: number }>();
+    for (const row of results) expect(row.n).toBeLessThanOrEqual(row.period_type === 'FY' ? KEEP_FY : KEEP_Q);
+    expect(recentPeriods(r.periods).length).toBeLessThanOrEqual(KEEP_FY + KEEP_Q);
+
+    await computeCompany(env, companyId);
+    const before = changes(env);
+    await savePeriods(env.DB, companyId, 'sec', r.periods, r.conceptsUsed);
+    await computeCompany(env, companyId);
+    // Nothing but bookkeeping (screener timestamp, autoincrement counters) is rewritten when nothing changed.
+    expect(changes(env) - before).toBeLessThanOrEqual(10);
   });
 });
 
@@ -175,7 +196,10 @@ describe('API flows', () => {
     const res = await call2('/api/admin/import/quotes', { method: 'POST', body: JSON.stringify({ limit: 10 }) });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { queued: number }).queued).toBe(1);
-    expect(withKey.JOBS.sent.some((m) => (m as { type: string }).type === 'quotes.batch')).toBe(true);
+    const batch = withKey.JOBS.sent.find((m) => (m as { type: string }).type === 'quotes.batch') as { jobId?: number } | undefined;
+    expect(batch?.jobId).toBeGreaterThan(0);
+    const job = await withKey.DB.prepare(`SELECT kind, total, status FROM data_import_jobs WHERE id = ?1`).bind(batch!.jobId).first<{ kind: string; total: number; status: string }>();
+    expect(job).toMatchObject({ kind: 'quotes', total: 1, status: 'queued' });
   });
 
   it('refuses a fundamentals import when no companies exist yet', async () => {

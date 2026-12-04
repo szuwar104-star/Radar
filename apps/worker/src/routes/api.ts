@@ -498,8 +498,9 @@ api.post('/admin/import/fundamentals', async (c) => {
 api.post('/admin/import/quotes', async (c) => {
   if (providersFor(c.env, 'quote').length === 0) throw new HttpError(409, 'Brak dostawcy notowań. Dodaj klucz FMP lub Finnhub w Cloudflare (Workers → radar → Settings → Variables and Secrets).');
   const { limit } = (await c.req.json().catch(() => ({}))) as { limit?: number };
-  const n = Math.min(Math.max(Number(limit ?? 500), 1), 2000);
-  const queued = await enqueueQuotes(c.env, `c.fundamentals_updated_at IS NOT NULL`, n);
+  // Each price also recomputes scores; keep it well inside the D1 Free limit of 100k rows written per day.
+  const n = Math.min(Math.max(Number(limit ?? 300), 1), 500);
+  const queued = await enqueueQuotes(c.env, `c.fundamentals_updated_at IS NOT NULL`, n, { trackJob: true });
   if (queued === 0) throw new HttpError(409, 'Żadna spółka nie ma jeszcze fundamentów. Najpierw uruchom import fundamentów.');
   return c.json({ queued });
 });

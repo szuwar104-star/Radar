@@ -36,7 +36,7 @@ export function universeStatements(db: D1Database, rows: UniverseRow[]): D1Prepa
         db
           .prepare(
             `INSERT INTO companies (cik, name, country) VALUES (?1, ?2, ?3)
-             ON CONFLICT(cik) DO UPDATE SET name = excluded.name, updated_at = datetime('now')`,
+             ON CONFLICT(cik) DO UPDATE SET name = excluded.name, updated_at = datetime('now') WHERE companies.name IS NOT excluded.name`,
           )
           .bind(r.cik, r.name, r.country ?? null),
       );
@@ -46,7 +46,7 @@ export function universeStatements(db: D1Database, rows: UniverseRow[]): D1Prepa
             `INSERT INTO securities (company_id, symbol, exchange_code, is_primary)
              SELECT id, ?2, ?3, NOT EXISTS (SELECT 1 FROM securities s WHERE s.company_id = c.id)
                FROM companies c WHERE c.cik = ?1
-             ON CONFLICT(symbol, exchange_code) DO UPDATE SET active = 1`,
+             ON CONFLICT(symbol, exchange_code) DO UPDATE SET active = 1 WHERE securities.active != 1`,
           )
           .bind(r.cik, r.symbol, r.exchange),
       );
@@ -57,6 +57,16 @@ export function universeStatements(db: D1Database, rows: UniverseRow[]): D1Prepa
 
 // ------------------------------------------------------------------ fundamentals
 
+/** How much history is stored: enough for 5-year CAGR, TTM and quarterly YoY signals. */
+export const KEEP_FY = 6;
+export const KEEP_Q = 12;
+
+export function recentPeriods(periods: FinancialPeriod[]): FinancialPeriod[] {
+  const latest = (type: string, n: number) =>
+    periods.filter((p) => p.periodType === type).sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)).slice(-n);
+  return [...latest('FY', KEEP_FY), ...latest('Q', KEEP_Q)];
+}
+
 export async function savePeriods(
   db: D1Database,
   companyId: number,
@@ -64,6 +74,19 @@ export async function savePeriods(
   periods: FinancialPeriod[],
   conceptsUsed: Record<string, string>,
 ): Promise<number> {
+  periods = recentPeriods(periods);
+  if (periods.length === 0) return 0;
+  // Skip periods already stored from the same filing: D1 Free allows 100k rows written per day,
+  // and rewriting unchanged history (plus its indexes) on every refresh used most of it.
+  const { results: existing } = await db
+    .prepare(`SELECT period_type, period_end, accession, filed_at, derived_fields FROM financial_periods WHERE company_id = ?1 AND provider_id = ?2`)
+    .bind(companyId, provider)
+    .all<{ period_type: string; period_end: string; accession: string | null; filed_at: string | null; derived_fields: string }>();
+  const stored = new Map(existing.map((e) => [`${e.period_type}|${e.period_end}`, e]));
+  periods = periods.filter((p) => {
+    const e = stored.get(`${p.periodType}|${p.periodEnd}`);
+    return !e || e.accession !== (p.accession ?? null) || e.filed_at !== (p.filedAt ?? null) || e.derived_fields !== JSON.stringify(p.derivedFields);
+  });
   if (periods.length === 0) return 0;
   // 1. upsert period headers and fetch ids
   const headers = periods.map((p) =>
@@ -101,7 +124,7 @@ export async function savePeriods(
   for (const [field, concept] of Object.entries(conceptsUsed)) {
     stmts.push(
       db
-        .prepare(`INSERT INTO field_sources (company_id, provider_id, field, source_concept) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO UPDATE SET source_concept = excluded.source_concept`)
+        .prepare(`INSERT INTO field_sources (company_id, provider_id, field, source_concept) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO UPDATE SET source_concept = excluded.source_concept WHERE field_sources.source_concept IS NOT excluded.source_concept`)
         .bind(companyId, provider, field, concept),
     );
   }
@@ -181,7 +204,9 @@ export function metricStatements(db: D1Database, companyId: number, metrics: Met
         `INSERT INTO financial_metrics (company_id, metric_key, value, origin, basis, period_end, method, reason, computed_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime('now'))
          ON CONFLICT(company_id, metric_key) DO UPDATE SET value = excluded.value, origin = excluded.origin, basis = excluded.basis,
-           period_end = excluded.period_end, method = excluded.method, reason = excluded.reason, computed_at = excluded.computed_at`,
+           period_end = excluded.period_end, method = excluded.method, reason = excluded.reason, computed_at = excluded.computed_at
+         WHERE (financial_metrics.value, financial_metrics.origin, financial_metrics.basis, financial_metrics.period_end, financial_metrics.method, financial_metrics.reason)
+           IS NOT (excluded.value, excluded.origin, excluded.basis, excluded.period_end, excluded.method, excluded.reason)`,
       )
       .bind(companyId, m!.key, m!.value, m!.origin, m!.basis, m!.periodEnd, m!.method, m!.reason ?? null),
   );
@@ -195,13 +220,16 @@ export function scoreStatements(db: D1Database, companyId: number, scores: Score
         `INSERT INTO company_scores (company_id, score_type, model_id, model_version, value, coverage, confidence, breakdown_json, computed_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime('now'))
          ON CONFLICT(company_id, score_type) DO UPDATE SET model_id = excluded.model_id, model_version = excluded.model_version, value = excluded.value,
-           coverage = excluded.coverage, confidence = excluded.confidence, breakdown_json = excluded.breakdown_json, computed_at = excluded.computed_at`,
+           coverage = excluded.coverage, confidence = excluded.confidence, breakdown_json = excluded.breakdown_json, computed_at = excluded.computed_at
+         WHERE (company_scores.value, company_scores.coverage, company_scores.confidence, company_scores.model_version, company_scores.breakdown_json)
+           IS NOT (excluded.value, excluded.coverage, excluded.confidence, excluded.model_version, excluded.breakdown_json)`,
       )
       .bind(companyId, s.scoreType, s.modelId, s.modelVersion, s.value, s.coverage, s.confidence, JSON.stringify(s)),
     db
       .prepare(
         `INSERT INTO score_history (company_id, score_type, day, model_id, model_version, value, coverage) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT DO UPDATE SET value = excluded.value, coverage = excluded.coverage, model_id = excluded.model_id, model_version = excluded.model_version`,
+         ON CONFLICT DO UPDATE SET value = excluded.value, coverage = excluded.coverage, model_id = excluded.model_id, model_version = excluded.model_version
+         WHERE (score_history.value, score_history.coverage, score_history.model_version) IS NOT (excluded.value, excluded.coverage, excluded.model_version)`,
       )
       .bind(companyId, s.scoreType, day, s.modelId, s.modelVersion, s.value, s.coverage),
   ]);
@@ -227,7 +255,7 @@ export function screenerRowStatement(db: D1Database, companyId: number): D1Prepa
   const scoreCol = (t: string) => `(SELECT value FROM company_scores WHERE company_id = c.id AND score_type = '${t}')`;
   return db
     .prepare(
-      `INSERT OR REPLACE INTO screener_rows (company_id, security_id, symbol, name, exchange, country, sector, industry, currency,
+      `INSERT INTO screener_rows (company_id, security_id, symbol, name, exchange, country, sector, industry, currency,
          ${cols.join(', ')}, quality_score, growth_score, valuation_score, risk_score, verdict, fundamentals_as_of, price_as_of, metric_coverage,
          avg_volume, perf1m, perf3m, perf6m, perf12m, dist_from52w_high, updated_at)
        SELECT c.id, s.id, s.symbol, c.name, s.exchange_code, c.country, c.sector, c.industry, c.reporting_currency,
@@ -243,7 +271,8 @@ export function screenerRowStatement(db: D1Database, companyId: number): D1Prepa
                       AVG(CASE WHEN m.value IS NOT NULL THEN 1.0 ELSE 0.0 END) AS coverage
                       FROM financial_metrics m WHERE company_id = ?1 GROUP BY company_id) agg ON agg.company_id = c.id
          LEFT JOIN price_stats px ON px.security_id = s.id
-        WHERE c.id = ?1`,
+        WHERE c.id = ?1
+       ON CONFLICT(company_id) DO UPDATE SET security_id = excluded.security_id, symbol = excluded.symbol, name = excluded.name, exchange = excluded.exchange, country = excluded.country, sector = excluded.sector, industry = excluded.industry, currency = excluded.currency, ${cols.map((c) => `${c} = excluded.${c}`).join(', ')}, quality_score = excluded.quality_score, growth_score = excluded.growth_score, valuation_score = excluded.valuation_score, risk_score = excluded.risk_score, verdict = excluded.verdict, fundamentals_as_of = excluded.fundamentals_as_of, price_as_of = excluded.price_as_of, metric_coverage = excluded.metric_coverage, avg_volume = excluded.avg_volume, perf1m = excluded.perf1m, perf3m = excluded.perf3m, perf6m = excluded.perf6m, perf12m = excluded.perf12m, dist_from52w_high = excluded.dist_from52w_high, updated_at = excluded.updated_at`,
     )
     .bind(companyId);
 }

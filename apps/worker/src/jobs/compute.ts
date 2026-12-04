@@ -113,7 +113,8 @@ export async function computeCompany(env: Env, companyId: number): Promise<{ met
     db
       .prepare(
         `INSERT INTO company_verdicts (company_id, verdict, reasons_json, computed_at) VALUES (?1, ?2, ?3, datetime('now'))
-         ON CONFLICT(company_id) DO UPDATE SET verdict = excluded.verdict, reasons_json = excluded.reasons_json, computed_at = excluded.computed_at`,
+         ON CONFLICT(company_id) DO UPDATE SET verdict = excluded.verdict, reasons_json = excluded.reasons_json, computed_at = excluded.computed_at
+         WHERE (company_verdicts.verdict, company_verdicts.reasons_json) IS NOT (excluded.verdict, excluded.reasons_json)`,
       )
       .bind(companyId, verdict.code, JSON.stringify({ reasons: verdict.reasons, notes: verdict.notes })),
     ...issues.map((i) =>
@@ -121,7 +122,8 @@ export async function computeCompany(env: Env, companyId: number): Promise<{ met
         .prepare(
           `INSERT INTO data_quality_checks (company_id, period_id, check_type, severity, field, message, details_json)
            VALUES (?1, (SELECT id FROM financial_periods WHERE company_id = ?1 AND period_end = ?2 LIMIT 1), ?3, ?4, ?5, ?6, ?7)
-           ON CONFLICT DO UPDATE SET message = excluded.message, details_json = excluded.details_json, detected_at = datetime('now')`,
+           ON CONFLICT DO UPDATE SET message = excluded.message, details_json = excluded.details_json, detected_at = datetime('now')
+           WHERE (data_quality_checks.message, data_quality_checks.details_json) IS NOT (excluded.message, excluded.details_json)`,
         )
         .bind(companyId, i.periodEnd, i.checkType, i.severity, i.field ?? '', i.message, i.details ? JSON.stringify(i.details) : null),
     ),

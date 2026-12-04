@@ -13,6 +13,8 @@
  *   SEC_USER_AGENT    "AppName contact@email" (defaults to the one in wrangler.toml)
  *   LIMIT             companies per run (default 100; D1 Free allows 100k row writes/day)
  *   CIKS              optional comma-separated CIKs to import instead of the oldest ones
+ *   ROW_BUDGET        stop once this many D1 rows were written (default 40000), leaving the rest of
+ *                     the 100k/day D1 Free allowance for prices and the app itself
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,6 +34,7 @@ const accountId = process.env.CF_ACCOUNT_ID;
 const databaseId = process.env.D1_DATABASE_ID || fromToml('database_id');
 const userAgent = process.env.SEC_USER_AGENT || fromToml('SEC_USER_AGENT');
 const limit = Math.min(Math.max(Number(process.env.LIMIT || 100), 1), 1000);
+const rowBudget = Math.max(Number(process.env.ROW_BUDGET || 40000), 1000);
 const onlyCiks = (process.env.CIKS ?? '').split(',').map((s: string) => s.trim()).filter(Boolean);
 
 if (!apiToken || !accountId || !databaseId || !userAgent) {
@@ -74,13 +77,17 @@ async function main() {
   let failed = 0;
   let skipped = 0;
   for (const [n, c] of results.entries()) {
+    if (db.rowsWritten >= rowBudget) {
+      console.log(`Stopping: ${db.rowsWritten} D1 rows written reached the daily budget of ${rowBudget}. The rest will be imported in the next run.`);
+      break;
+    }
     const started = Date.now();
     try {
       await handleMessage(env, { type: 'company.fundamentals', jobId, companyId: c.id, cik: c.cik });
       // Run follow-up messages (company.compute) here too, so nothing heavy reaches the Worker.
       while (pending.length) await handleMessage(env, pending.shift()!);
       ok++;
-      console.log(`[${n + 1}/${results.length}] ✓ ${c.name} (CIK ${c.cik}) in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+      console.log(`[${n + 1}/${results.length}] ✓ ${c.name} (CIK ${c.cik}) in ${((Date.now() - started) / 1000).toFixed(1)}s, ${db.rowsWritten} rows written so far`);
     } catch (e) {
       pending.length = 0;
       failed++;
@@ -89,7 +96,7 @@ async function main() {
       console.log(`[${n + 1}/${results.length}] ✗ ${c.name} (CIK ${c.cik}): ${String(e).slice(0, 300)}`);
     }
   }
-  console.log(`Done: ${ok} imported, ${failed} failed (${skipped} without SEC data, skipped for 30 days), ${db.calls} D1 API calls.`);
+  console.log(`Done: ${ok} imported, ${failed} failed (${skipped} without SEC data, skipped for 30 days), ${db.calls} D1 API calls, ${db.rowsWritten} rows written.`);
   if (ok === 0) process.exit(1);
 }
 
