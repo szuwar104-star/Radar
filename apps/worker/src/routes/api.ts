@@ -212,7 +212,7 @@ api.post('/dcf', async (c) => {
 api.post('/companies/:id/refresh', async (c) => {
   const co = await resolveCompany(c.env.DB, c.req.param('id'));
   const msgs: Parameters<typeof sendAll>[1] = [];
-  if (co.cik) msgs.push({ type: 'company.fundamentals', companyId: co.id, cik: co.cik });
+  if (co.cik && c.env.FUNDAMENTALS_SOURCE !== 'github') msgs.push({ type: 'company.fundamentals', companyId: co.id, cik: co.cik });
   if (co.symbol && co.security_id) {
     msgs.push({ type: 'quotes.batch', items: [{ companyId: co.id, securityId: co.security_id, symbol: co.symbol }] });
     msgs.push({ type: 'company.prices', companyId: co.id, securityId: co.security_id, symbol: co.symbol });
@@ -477,7 +477,11 @@ api.get('/admin/status', async (c) => {
 
 api.post('/admin/import/universe', async (c) => c.json({ jobId: await startUniverseImport(c.env) }));
 
+export const GITHUB_IMPORT_MESSAGE =
+  'Fundamenty pobiera GitHub Actions (codziennie ok. 7:15 UTC), bo plan Workers Free ma za mały limit czasu procesora. Aby uruchomić od razu: GitHub → repozytorium radar → Actions → „Import fundamentów” → Run workflow.';
+
 api.post('/admin/import/fundamentals', async (c) => {
+  if (c.env.FUNDAMENTALS_SOURCE === 'github') throw new HttpError(409, GITHUB_IMPORT_MESSAGE);
   const { limit } = (await c.req.json().catch(() => ({}))) as { limit?: number };
   const n = Math.min(Math.max(Number(limit ?? 50), 1), 2000);
   const { results } = await c.env.DB.prepare(`SELECT id, cik FROM companies WHERE cik IS NOT NULL ORDER BY priority DESC, fundamentals_updated_at IS NOT NULL, fundamentals_updated_at LIMIT ?1`).bind(n).all<{ id: number; cik: string }>();

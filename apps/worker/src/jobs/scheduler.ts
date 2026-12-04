@@ -18,6 +18,7 @@ export async function runScheduled(env: Env, cron: string): Promise<void> {
   }
 
   if (cron === '15 6 * * *') {
+    if (env.FUNDAMENTALS_SOURCE === 'github') return; // done by the GitHub Actions workflow
     const limit = await setting('sync.fundamentals_per_day', 300);
     // Refresh companies whose fundamentals are oldest, watched/signalled first. Skip ones refreshed in the last 20 days.
     const { results } = await env.DB.prepare(

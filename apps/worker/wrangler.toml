@@ -15,6 +15,9 @@ run_worker_first = ["/api/*"]
 # WYMAGANE przez zasady fair access SEC: "<nazwa aplikacji> <e-mail kontaktowy>". Ustaw prawdziwy kontakt przed wdrożeniem.
 SEC_USER_AGENT = "EquityRadar admin@example.com"
 AI_MODEL = "claude-sonnet-5-5"
+# "github": fundamenty pobiera workflow GitHub Actions (.github/workflows/import-fundamentals.yml), bo parsowanie
+# plików SEC nie mieści się w limicie 10 ms CPU planu Workers Free. Usuń przy planie Workers Paid.
+FUNDAMENTALS_SOURCE = "github"
 # ALLOWED_ORIGINS = "http://localhost:5173"   # potrzebne tylko, gdy serwer deweloperski Vite łączy się z wdrożonym API
 
 [[d1_databases]]
