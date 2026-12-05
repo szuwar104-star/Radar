@@ -53,7 +53,7 @@ export default function DataSources() {
           {quotes.data && <span className="text-2xs text-pos">W kolejce: ceny {quotes.data.queued} spółek. Sygnał KUPUJ / OBSERWUJ / UNIKAJ pojawi się w ciągu kilku minut.</span>}
         </div>
         {(universe.error || fundamentals.error || quotes.error) && <div className="mt-2"><ErrorBox error={universe.error ?? fundamentals.error ?? quotes.error} /></div>}
-        <p className="mt-2 text-2xs text-faint">Zapytania do SEC są ograniczone do 8 na sekundę i mają zadeklarowany User-Agent. Odświeżanie działa codziennie według harmonogramu; obserwowane spółki mają pierwszeństwo. Ceny są potrzebne do oceny wyceny, a więc i do sygnału; automatycznie pobierają się w dni robocze po zamknięciu sesji w USA (23:30 czasu polskiego).</p>
+        <p className="mt-2 text-2xs text-faint">Zapytania do SEC są ograniczone do 8 na sekundę i mają zadeklarowany User-Agent. Odświeżanie działa codziennie według harmonogramu; obserwowane spółki mają pierwszeństwo. Ceny są potrzebne do oceny wyceny, a więc i do sygnału; automatycznie pobierają się w dni robocze po zamknięciu sesji w USA (ok. 22:30 czasu polskiego, przez GitHub Actions), w ramach wspólnego z fundamentami dziennego limitu zapisów bazy.</p>
       </Panel>
 
       <Panel dense title="Dostawcy">

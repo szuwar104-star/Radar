@@ -11,7 +11,8 @@
     "db:migrate:local": "wrangler d1 migrations apply equity-radar --local",
     "db:migrate:remote": "wrangler d1 migrations apply equity-radar --remote",
     "cf-typegen": "wrangler types",
-    "import:fundamentals": "tsx scripts/import-fundamentals.ts"
+    "import:fundamentals": "tsx scripts/import-fundamentals.ts",
+    "import:quotes": "tsx scripts/import-quotes.ts"
   },
   "dependencies": {
     "@equity-radar/core": "0.1.0",

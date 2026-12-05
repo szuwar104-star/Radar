@@ -41,8 +41,11 @@ export async function runScheduled(env: Env, cron: string): Promise<void> {
   }
 
   if (cron === '30 22 * * MON-FRI') {
-    const limit = await setting('sync.eod_quotes_per_day', 400);
-    await enqueueQuotes(env, `c.fundamentals_updated_at IS NOT NULL`, limit, { trackJob: true });
+    // 'github': end-of-day prices come from the GitHub Actions workflow, within the shared D1 write budget.
+    if (env.QUOTES_SOURCE !== 'github') {
+      const limit = await setting('sync.eod_quotes_per_day', 400);
+      await enqueueQuotes(env, `c.fundamentals_updated_at IS NOT NULL`, limit, { trackJob: true });
+    }
     await env.JOBS.send({ type: 'alerts.evaluate' });
   }
 }
