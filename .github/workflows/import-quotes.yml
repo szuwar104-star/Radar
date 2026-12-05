@@ -1,0 +1,53 @@
+name: Import cen
+
+# Pobiera ceny spółek z fundamentami po zamknięciu sesji w USA i przelicza ich oceny oraz sygnał
+# KUPUJ / OBSERWUJ / UNIKAJ, bez klikania "Pobierz ceny" w aplikacji.
+# Dzieli dzienny budżet zapisów D1 (Free: 100 tys. wierszy/dobę UTC) z importem fundamentów:
+# razem nie przekraczają D1_DAILY_BUDGET (85 tys.), reszta zostaje dla aplikacji.
+# Wymaga sekretów repozytorium D1_API_TOKEN (D1: Edit; opcjonalnie też Account Analytics: Read)
+# oraz FINNHUB_API_KEY (lub FMP_API_KEY).
+
+on:
+  schedule:
+    # 21:30 UTC = 22:30 w Polsce zimą; sesja w USA kończy się o 21:00 UTC (latem o 20:00).
+    - cron: '30 21 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Ile spółek najwyżej (budżet zapisów i tak zatrzyma import wcześniej)'
+        default: '1000'
+
+concurrency:
+  group: d1-writes # one job at a time writes to D1, so the shared daily budget stays accurate
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check secrets
+        id: token
+        run: echo "ok=${{ secrets.D1_API_TOKEN != '' && (secrets.FINNHUB_API_KEY != '' || secrets.FMP_API_KEY != '') }}" >> "$GITHUB_OUTPUT"
+      - name: Secrets missing
+        if: steps.token.outputs.ok != 'true'
+        run: echo "::notice::Brak sekretu D1_API_TOKEN albo FINNHUB_API_KEY. Dodaj je w Settings → Secrets and variables → Actions, aby ceny pobierały się automatycznie."
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.ok == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.token.outputs.ok == 'true'
+      - name: Import
+        if: steps.token.outputs.ok == 'true'
+        working-directory: apps/worker
+        run: npm run import:quotes
+        env:
+          D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+          CF_ACCOUNT_ID: 7d6dee59b7a41ec19161aecd090b4b33
+          LIMIT: ${{ inputs.limit || '1000' }}

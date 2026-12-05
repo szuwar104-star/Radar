@@ -21,6 +21,9 @@ AI_MODEL = "claude-sonnet-5-5"
 # "github": fundamenty pobiera workflow GitHub Actions (.github/workflows/import-fundamentals.yml), bo parsowanie
 # plików SEC nie mieści się w limicie 10 ms CPU planu Workers Free. Usuń przy planie Workers Paid.
 FUNDAMENTALS_SOURCE = "github"
+# "github": ceny na koniec dnia pobiera workflow .github/workflows/import-quotes.yml (wspólny dzienny budżet zapisów D1
+# z importem fundamentów). Cron Workera o 22:30 UTC sprawdza wtedy tylko alerty. Usuń, aby ceny znów pobierał Worker.
+QUOTES_SOURCE = "github"
 # ALLOWED_ORIGINS = "http://localhost:5173"   # potrzebne tylko, gdy serwer deweloperski Vite łączy się z wdrożonym API
 
 [[d1_databases]]

@@ -18,7 +18,7 @@ on:
         default: ''
 
 concurrency:
-  group: import-fundamentals
+  group: d1-writes # one job at a time writes to D1, so the shared daily budget stays accurate
   cancel-in-progress: false
 
 jobs:

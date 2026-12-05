@@ -13,6 +13,8 @@ export interface Env {
   AI_MODEL?: string; // default model id; overridable in settings table
   /** 'github' = fundamentals are imported by the GitHub Actions workflow (fits Workers Free); anything else = in the Worker. */
   FUNDAMENTALS_SOURCE?: string;
+  /** 'github' = end-of-day prices are imported by the GitHub Actions workflow; anything else = the Worker's 22:30 UTC cron. */
+  QUOTES_SOURCE?: string;
 
   // secrets (wrangler secret put …) — never sent to the browser
   APP_PASSWORD?: string;
