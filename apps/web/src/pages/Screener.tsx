@@ -20,6 +20,20 @@ interface ScreenResult {
   columns: string[];
 }
 
+// Signal tabs: one click to see only what the rules rate as worth buying. Provisional signals
+// (no price yet) are grouped with their full counterparts and marked "bez wyceny" in the table.
+const SIGNAL_TABS = [
+  { id: 'buy', label: 'Warto kupić', codes: ['buy', 'strong_nv'], hint: 'KUPUJ oraz MOCNE · BEZ WYCENY (fundamenty spełniają progi KUPUJ, brak jeszcze ceny).' },
+  { id: 'watch', label: 'Obserwuj', codes: ['watch', 'watch_nv'], hint: 'OBSERWUJ oraz OBSERWUJ · BEZ WYCENY.' },
+  { id: 'avoid', label: 'Unikaj', codes: ['avoid'], hint: 'UNIKAJ: przynajmniej jedna czerwona flaga.' },
+  { id: 'all', label: 'Wszystkie', codes: null, hint: 'Wszystkie spółki z danymi, także bez sygnału.' },
+] as const;
+type SignalTab = (typeof SIGNAL_TABS)[number]['id'];
+const tabFilter = (id: SignalTab): ScreenerFilter[] => {
+  const codes = SIGNAL_TABS.find((t) => t.id === id)?.codes;
+  return codes ? [{ field: 'verdict', op: 'in', value: [...codes] }] : [];
+};
+
 const OP_SYMBOL: Record<string, string> = { gt: '>', gte: '≥', lt: '<', lte: '≤', between: 'między', in: '∈', contains: 'zawiera', eq: '=', notNull: 'ma wartość', isNull: 'brak danych' };
 
 
@@ -91,6 +105,8 @@ export default function Screener() {
   const nav = useNavigate();
   const [ui, setUi] = useState<UiFilter[]>([]);
   const [applied, setApplied] = useState<ScreenerFilter[]>([]);
+  const [tab, setTab] = useState<SignalTab>('buy');
+  const effective = useMemo(() => [...tabFilter(tab), ...applied], [tab, applied]);
   const [sort, setSort] = useState<{ field: string; dir: 'asc' | 'desc' }>({ field: 'marketCap', dir: 'desc' });
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -119,10 +135,10 @@ export default function Screener() {
     mutationFn: async () => {
       const res = await api<ScreenResult>('/screener', {
         method: 'POST',
-        json: { filters: applied, sort, page: 1, pageSize: 50, search: search || undefined, columns: ['symbol', 'name', 'verdict', 'sector', 'marketCap', 'qualityScore', 'growthScore', 'valuationScore'] },
+        json: { filters: effective, sort, page: 1, pageSize: 50, search: search || undefined, columns: ['symbol', 'name', 'verdict', 'sector', 'marketCap', 'qualityScore', 'growthScore', 'valuationScore'] },
       });
       const p = SCREEN_PRESETS.find((x) => x.id === preset);
-      const filtersText = applied
+      const filtersText = effective
         .map((f) => `${FIELD_BY_KEY.get(f.field)?.label ?? f.field} ${OP_SYMBOL[f.op] ?? f.op} ${Array.isArray(f.value) ? f.value.join('/') : typeof f.value === 'number' ? +(f.value / scaleFor(f.field).factor).toPrecision(6) + scaleFor(f.field).suffix : (f.value ?? '')}${f.value2 !== undefined ? `–${+(f.value2 / scaleFor(f.field).factor).toPrecision(6)}${scaleFor(f.field).suffix}` : ''}`)
         .join('; ');
       const score = (v: unknown) => (typeof v === 'number' ? Math.round(v) : '—');
@@ -149,11 +165,25 @@ export default function Screener() {
     },
   });
 
-  const body = useMemo(() => ({ filters: applied, sort, page, pageSize, search: search || undefined, columns }), [applied, sort, page, search, columns]);
+  const body = useMemo(() => ({ filters: effective, sort, page, pageSize, search: search || undefined, columns }), [effective, sort, page, search, columns]);
+  // How many companies each tab would show with the current filters (count-only reads, no writes).
+  const counts = useQuery({
+    queryKey: ['screener-counts', applied, search],
+    queryFn: async () =>
+      Object.fromEntries(
+        await Promise.all(
+          SIGNAL_TABS.map(async (t) => {
+            const r = await api<ScreenResult>('/screener', { method: 'POST', json: { filters: [...tabFilter(t.id), ...applied], sort, page: 1, pageSize: 1, search: search || undefined, columns: ['symbol'] } });
+            return [t.id, r.total] as const;
+          }),
+        ),
+      ) as Record<SignalTab, number>,
+    placeholderData: keepPreviousData,
+  });
   const { data, error, isFetching } = useQuery({ queryKey: ['screener', body], queryFn: () => api<ScreenResult>('/screener', { method: 'POST', json: body }), placeholderData: keepPreviousData });
   const screens = useQuery({ queryKey: ['screens'], queryFn: () => api<{ screens: Array<{ id: number; name: string; query: { filters: ScreenerFilter[]; sort: typeof sort; columns?: string[] } }> }>('/screens') });
   const save = useMutation({
-    mutationFn: () => api('/screens', { method: 'POST', json: { name: saveName, query: { filters: applied, sort, columns } } }),
+    mutationFn: () => api('/screens', { method: 'POST', json: { name: saveName, query: { filters: effective, sort, columns } } }),
     onSuccess: () => (setSaveName(''), qc.invalidateQueries({ queryKey: ['screens'] })),
   });
   const del = useMutation({ mutationFn: (id: number) => api(`/screens/${id}`, { method: 'DELETE' }), onSuccess: () => qc.invalidateQueries({ queryKey: ['screens'] }) });
@@ -208,7 +238,7 @@ export default function Screener() {
           <Button onClick={() => buildReportList.mutate()} disabled={buildReportList.isPending} title="Kopiuje do schowka listę spółek z bieżącego filtra, gotową do wklejenia w czacie z prośbą o raport">
             Lista do raportu
           </Button>
-          <Button onClick={() => downloadPost('/screener/export', { filters: applied, sort, search: search || undefined, columns }, 'equity-radar-skan.csv')}>Eksport CSV</Button>
+          <Button onClick={() => downloadPost('/screener/export', { filters: effective, sort, search: search || undefined, columns }, 'equity-radar-skan.csv')}>Eksport CSV</Button>
           <Button disabled={selected.length < 2} onClick={() => nav(`/compare?ids=${selected.join(',')}`)}>
             Porównaj ({selected.length})
           </Button>
@@ -282,6 +312,16 @@ export default function Screener() {
         </div>
       </Panel>
 
+      <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Sygnał">
+        {SIGNAL_TABS.map((t) => (
+          <Button key={t.id} size="sm" variant={tab === t.id ? 'primary' : undefined} role="tab" aria-selected={tab === t.id} title={t.hint} onClick={() => (setTab(t.id), setPage(1))}>
+            {t.label}
+            {counts.data ? ` (${counts.data[t.id].toLocaleString('pl-PL')})` : ''}
+          </Button>
+        ))}
+        <span className="text-2xs text-faint">{SIGNAL_TABS.find((t) => t.id === tab)?.hint} Sygnał to przesiew według stałych reguł, nie porada inwestycyjna.</span>
+      </div>
+
       {error && <ErrorBox error={error} />}
       {buildReportList.error && <ErrorBox error={buildReportList.error} />}
       {reportList && (
@@ -310,6 +350,7 @@ export default function Screener() {
         ) : data.total === 0 ? (
           <div className="p-3">
             <Empty title="Żadna spółka nie spełnia warunków">
+              {tab !== 'all' && <>Sprawdź zakładkę „Wszystkie”: może spółki nie mają jeszcze sygnału albo żadna nie spełnia progów tej grupy. </>}
               Jeśli baza jest pusta, zaimportuj listę spółek i fundamenty w zakładce <Link to="/data-sources" className="text-accent underline">Źródła danych</Link>.
             </Empty>
           </div>
