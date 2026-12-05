@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FIELD_BY_KEY, GROUP_LABEL, SCREEN_PRESETS, SCREENER_FIELDS, VERDICT_LABEL, type FieldGroup, type FilterOp, type ScreenerFilter, type VerdictCode } from '@equity-radar/core';
+import { FIELD_BY_KEY, GROUP_LABEL, SCREEN_PRESETS, SCREENER_FIELDS, type FieldGroup, type FilterOp, type ScreenerFilter } from '@equity-radar/core';
 import { api, downloadPost } from '../lib/api';
 import { plSpolki } from '../lib/labels';
+import { buildReportPrompt, PROMPT_COLUMNS, PROMPT_MAX } from '../lib/reportPrompt';
 import { fromApiFilters, isTextField, scaleFor, toApiFilters, type UiFilter } from '../lib/screener';
 import { Badge, Button, cx, Empty, ErrorBox, Input, Loading, Num, Panel, ScoreBar, Select, VerdictBadge } from '../components/ui';
 
@@ -134,30 +135,24 @@ export default function Screener() {
     setPage(1);
   };
 
-  // Up to 50 companies from the current filters, as text to paste into a research report request.
+  // A ready-to-paste prompt for Claude: the companies from the current view (tab + filters + search,
+  // in the current sort order) with the app's metrics, and what Claude should fill in and rank.
   const buildReportList = useMutation({
     mutationFn: async () => {
       const res = await api<ScreenResult>('/screener', {
         method: 'POST',
-        json: { filters: effective, sort, page: 1, pageSize: 50, search: search || undefined, columns: ['symbol', 'name', 'verdict', 'sector', 'marketCap', 'qualityScore', 'growthScore', 'valuationScore'] },
+        json: { filters: effective, sort, page: 1, pageSize: PROMPT_MAX, search: search || undefined, columns: PROMPT_COLUMNS },
       });
-      const p = SCREEN_PRESETS.find((x) => x.id === preset);
-      const filtersText = effective
-        .map((f) => `${FIELD_BY_KEY.get(f.field)?.label ?? f.field} ${OP_SYMBOL[f.op] ?? f.op} ${Array.isArray(f.value) ? f.value.join('/') : typeof f.value === 'number' ? +(f.value / scaleFor(f.field).factor).toPrecision(6) + scaleFor(f.field).suffix : (f.value ?? '')}${f.value2 !== undefined ? `–${+(f.value2 / scaleFor(f.field).factor).toPrecision(6)}${scaleFor(f.field).suffix}` : ''}`)
-        .join('; ');
-      const score = (v: unknown) => (typeof v === 'number' ? Math.round(v) : '—');
-      const cap = (v: unknown) => (typeof v === 'number' ? `${(v / 1e9).toFixed(1).replace('.', ',')} mld USD` : 'kap. —');
-      const lines = res.rows.map((r) => {
-        const code = r.verdict as VerdictCode | null;
-        return `- ${String(r.symbol)}: ${String(r.name)} | ${String(r.sector ?? '—')} | ${cap(r.marketCap)} | sygnał ${code ? VERDICT_LABEL[code] : 'brak danych'} | jakość ${score(r.qualityScore)}, wzrost ${score(r.growthScore)}, wycena ${score(r.valuationScore)}`;
+      const t = SIGNAL_TABS.find((x) => x.id === tab);
+      return buildReportPrompt({
+        date: new Date().toISOString().slice(0, 10),
+        rows: res.rows,
+        total: res.total,
+        filters: applied,
+        presetName: SCREEN_PRESETS.find((x) => x.id === preset)?.name,
+        tabLabel: t && t.id !== 'all' ? t.label : undefined,
+        search: search || undefined,
       });
-      return [
-        `Lista z Equity Radar (${new Date().toISOString().slice(0, 10)}), ${res.rows.length} z ${res.total} spółek${p ? `, filtr: ${p.name}` : ''}.`,
-        filtersText ? `Warunki: ${filtersText}.` : 'Bez filtrów.',
-        'Przeanalizuj te spółki według mojego promptu. Twarde fundamenty są już przefiltrowane: skup się na katalizatorach, przewadze konkurencyjnej, rewizjach analityków, insiderach i wycenie.',
-        '',
-        ...lines,
-      ].join('\n');
     },
     onSuccess: async (text) => {
       setReportList(text);
@@ -239,8 +234,8 @@ export default function Screener() {
               </option>
             ))}
           </Select>
-          <Button onClick={() => buildReportList.mutate()} disabled={buildReportList.isPending} title="Kopiuje do schowka listę spółek z bieżącego filtra, gotową do wklejenia w czacie z prośbą o raport">
-            Lista do raportu
+          <Button onClick={() => buildReportList.mutate()} disabled={buildReportList.isPending} title={`Kopiuje do schowka gotowy prompt dla Claude: do ${PROMPT_MAX} spółek z bieżącej listy (zakładka, filtry, wyszukiwanie, sortowanie) z metrykami z aplikacji i instrukcją, co uzupełnić i jak ułożyć ranking`}>
+            {buildReportList.isPending ? 'Przygotowuję…' : 'Kopiuj prompt'}
           </Button>
           <Button onClick={() => downloadPost('/screener/export', { filters: effective, sort, search: search || undefined, columns }, 'equity-radar-skan.csv')}>Eksport CSV</Button>
           <Button disabled={selected.length < 2} onClick={() => nav(`/compare?ids=${selected.join(',')}`)}>
@@ -341,15 +336,15 @@ export default function Screener() {
       {reportList && (
         <Panel
           dense
-          title="Lista do raportu"
-          subtitle="Skopiowana do schowka. Wklej ją w czacie projektu razem z wybranym promptem."
+          title="Prompt dla Claude"
+          subtitle="Skopiowany do schowka. Wklej go w czacie projektu Invest – Claude uzupełni ceny, cele analityków, forward C/Z, MA200, katalizatory i ryzyka."
           actions={
             <Button size="sm" variant="ghost" onClick={() => setReportList(null)}>
               Zamknij
             </Button>
           }
         >
-          <textarea readOnly value={reportList} className="h-48 w-full resize-y rounded border border-line bg-transparent p-2 font-mono text-2xs" onFocus={(e) => e.currentTarget.select()} aria-label="Lista spółek do raportu" />
+          <textarea readOnly value={reportList} className="h-72 w-full resize-y rounded border border-line bg-transparent p-2 font-mono text-2xs" onFocus={(e) => e.currentTarget.select()} aria-label="Prompt dla Claude" />
         </Panel>
       )}
 
