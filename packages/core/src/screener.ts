@@ -208,6 +208,8 @@ export interface ScreenPreset {
   description: string;
   filters: ScreenerFilter[];
   sort: { field: string; dir: 'asc' | 'desc' };
+  /** Signal tab the Skaner switches to with this preset (the verdict filter lives in the tab). */
+  signal?: 'buy';
 }
 
 /**
@@ -216,6 +218,24 @@ export interface ScreenPreset {
  * Values are in API units: fractions for percentages, USD for money.
  */
 export const SCREEN_PRESETS: ScreenPreset[] = [
+  {
+    id: 'most-attractive',
+    name: 'Najatrakcyjniejsze',
+    description:
+      'Sygnał KUPUJ i jednocześnie: dodatni FCF i zysk netto, marża operacyjna > 15%, ROIC > 12%, dług netto / EBITDA < 2 (gotówka netto też przechodzi), liczba akcji ≤ 2% r/r, przychody > 15% r/r, PEG < 1,5. Brak danych = warunek niespełniony. Aplikacja nie ma jeszcze fwd C/Z, celu cenowego analityków ani MA200: to sprawdź w raporcie.',
+    filters: [
+      { field: 'freeCashFlow', op: 'gt', value: 0 },
+      { field: 'netMargin', op: 'gt', value: 0 },
+      { field: 'operatingMargin', op: 'gt', value: 0.15 },
+      { field: 'roic', op: 'gt', value: 0.12 },
+      { field: 'netDebtToEbitda', op: 'lt', value: 2 },
+      { field: 'sharesGrowthYoY', op: 'lte', value: 0.02 },
+      { field: 'revenueGrowthYoY', op: 'gt', value: 0.15 },
+      { field: 'peg', op: 'lt', value: 1.5 },
+    ],
+    sort: { field: 'qualityScore', dir: 'desc' },
+    signal: 'buy',
+  },
   {
     id: 'us-deep-research',
     name: 'US Deep Research (filtr eliminacyjny)',
