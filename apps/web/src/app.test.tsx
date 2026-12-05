@@ -106,6 +106,16 @@ describe('Screener page', () => {
     fireEvent.click(screen.getByText('Dalej'));
     expect(await screen.findByText('TST2')).toBeInTheDocument();
     expect(calls.at(-1)!.page).toBe(2);
+
+    // One click on "Najatrakcyjniejsze" applies the preset on top of the KUPUJ tab.
+    fireEvent.click(screen.getByText('★ Najatrakcyjniejsze'));
+    await waitFor(() => {
+      const filters = calls.at(-1)!.filters as Array<{ field: string; op: string; value?: unknown }>;
+      expect(filters).toContainEqual({ field: 'verdict', op: 'in', value: ['buy', 'strong_nv'] });
+      expect(filters).toContainEqual({ field: 'roic', op: 'gt', value: 0.12 });
+      expect(filters).toContainEqual({ field: 'peg', op: 'lt', value: 1.5 });
+    });
+    expect(calls.at(-1)!.sort).toEqual({ field: 'qualityScore', dir: 'desc' });
     vi.unstubAllGlobals();
   });
 });

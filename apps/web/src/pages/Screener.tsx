@@ -34,6 +34,9 @@ const tabFilter = (id: SignalTab): ScreenerFilter[] => {
   return codes ? [{ field: 'verdict', op: 'in', value: [...codes] }] : [];
 };
 
+// One-click shortcut to the strictest ready-made screen, shown before the signal tabs.
+const BEST_PRESET = 'most-attractive';
+
 const OP_SYMBOL: Record<string, string> = { gt: '>', gte: '≥', lt: '<', lte: '≤', between: 'między', in: '∈', contains: 'zawiera', eq: '=', notNull: 'ma wartość', isNull: 'brak danych' };
 
 
@@ -126,6 +129,7 @@ export default function Screener() {
     setApplied(p.filters);
     setSort(p.sort);
     setPreset(p.id);
+    if (p.signal) setTab(p.signal);
     setWarn(null);
     setPage(1);
   };
@@ -313,6 +317,16 @@ export default function Screener() {
       </Panel>
 
       <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Sygnał">
+        <Button
+          size="sm"
+          variant={preset === BEST_PRESET ? 'primary' : undefined}
+          aria-pressed={preset === BEST_PRESET}
+          title={SCREEN_PRESETS.find((p) => p.id === BEST_PRESET)?.description}
+          onClick={() => loadPreset(BEST_PRESET)}
+        >
+          ★ Najatrakcyjniejsze
+        </Button>
+        <span className="mx-0.5 h-4 border-l border-line" aria-hidden />
         {SIGNAL_TABS.map((t) => (
           <Button key={t.id} size="sm" variant={tab === t.id ? 'primary' : undefined} role="tab" aria-selected={tab === t.id} title={t.hint} onClick={() => (setTab(t.id), setPage(1))}>
             {t.label}
