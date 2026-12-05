@@ -65,6 +65,7 @@ export const SCREENER_FIELDS: ScreenerField[] = [
   F('revenueGrowthQoQYoY', 'Wzrost przych. (ost. kw. r/r)', 'Growth', 'pct', true),
   F('revenueCagr3y', 'CAGR przychodów 3 l.', 'Growth', 'pct', true),
   F('revenueCagr5y', 'CAGR przychodów 5 l.', 'Growth', 'pct', true),
+  F('rpoGrowthYoY', 'Wzrost backlogu (RPO) r/r', 'Growth', 'pct', true, 'Zakontraktowane, jeszcze nierozpoznane przychody (Remaining Performance Obligations z SEC) wobec stanu sprzed roku. Raportuje je głównie część spółek: software, usługi kontraktowe, przemysł.'),
   F('epsGrowthYoY', 'Wzrost EPS r/r', 'Growth', 'pct', true),
   F('epsCagr3y', 'CAGR EPS 3 l.', 'Growth', 'pct', true),
   F('grossProfitGrowthYoY', 'Wzrost zysku brutto', 'Growth', 'pct', true),
@@ -197,3 +198,63 @@ export function validateQuery(q: unknown): Required<Omit<ScreenerQuery, 'search'
   const columns = Array.isArray(query.columns) ? query.columns.filter((c) => FIELD_BY_KEY.has(c)) : undefined;
   return { filters, sort: { field: sortField, dir }, page, pageSize, search, columns };
 }
+
+// ------------------------------------------------------------------ ready-made screens
+
+export interface ScreenPreset {
+  id: string;
+  name: string;
+  /** Which of the user's report prompts the thresholds come from, and what the app cannot check. */
+  description: string;
+  filters: ScreenerFilter[];
+  sort: { field: string; dir: 'asc' | 'desc' };
+}
+
+/**
+ * Hard, data-checkable parts of the user's research prompts. Qualitative parts (catalysts,
+ * moat, analyst revisions, 13F, short interest, technicals) stay in the written reports.
+ * Values are in API units: fractions for percentages, USD for money.
+ */
+export const SCREEN_PRESETS: ScreenPreset[] = [
+  {
+    id: 'us-deep-research',
+    name: 'US Deep Research (filtr eliminacyjny)',
+    description:
+      'Twarde progi z promptu „US Deep Research”: kapitalizacja ≥ 1 mld USD, cena ≥ 5 USD, dodatni FCF, SBC ≤ 15% przychodów, rozwodnienie ≤ 5% r/r. Obrotu, free floatu, going concern i katalizatorów aplikacja nie sprawdza: to zostaje do raportu.',
+    filters: [
+      { field: 'marketCap', op: 'gte', value: 1e9 },
+      { field: 'price', op: 'gte', value: 5 },
+      { field: 'freeCashFlow', op: 'gt', value: 0 },
+      { field: 'sbcToRevenue', op: 'lte', value: 0.15 },
+      { field: 'sharesGrowthYoY', op: 'lte', value: 0.05 },
+    ],
+    sort: { field: 'growthScore', dir: 'desc' },
+  },
+  {
+    id: 'hidden-gems',
+    name: 'Ukryte perełki (0,3–10 mld USD)',
+    description:
+      'Z promptu „10 mniej oczywistych spółek”: kapitalizacja 0,3–10 mld USD, dodatni FCF, liczba akcji praktycznie nie rośnie (≤ 2% r/r), ROIC > 10%, czyli jakość zamiast niskiej ceny. Backlog, bariery wejścia i insiderów oceń w raporcie.',
+    filters: [
+      { field: 'marketCap', op: 'between', value: 3e8, value2: 1e10 },
+      { field: 'freeCashFlow', op: 'gt', value: 0 },
+      { field: 'sharesGrowthYoY', op: 'lte', value: 0.02 },
+      { field: 'roic', op: 'gt', value: 0.1 },
+    ],
+    sort: { field: 'qualityScore', dir: 'desc' },
+  },
+  {
+    id: 'global-growth',
+    name: 'Growth 1–5 lat (0,3–30 mld USD)',
+    description:
+      'Z promptu „Global Growth & Emerging”: kapitalizacja 0,3–30 mld USD, przychody > 15% r/r, marża brutto nie spada, rozwodnienie ≤ 5% r/r, SBC ≤ 15% przychodów. Wycenę i scenariusze bear/base/bull dopracuj w raporcie.',
+    filters: [
+      { field: 'marketCap', op: 'between', value: 3e8, value2: 3e10 },
+      { field: 'revenueGrowthYoY', op: 'gt', value: 0.15 },
+      { field: 'grossMarginChangeYoY', op: 'gte', value: 0 },
+      { field: 'sharesGrowthYoY', op: 'lte', value: 0.05 },
+      { field: 'sbcToRevenue', op: 'lte', value: 0.15 },
+    ],
+    sort: { field: 'growthScore', dir: 'desc' },
+  },
+];

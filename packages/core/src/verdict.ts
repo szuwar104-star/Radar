@@ -24,6 +24,8 @@ export interface VerdictInputs {
   risk: Num;
   /** Share count change year over year (0.05 = +5%). */
   sharesGrowthYoY: Num;
+  /** Stock-based compensation / revenue (0.15 = 15%). Optional: older callers may omit it. */
+  sbcToRevenue?: Num;
 }
 
 export interface Verdict {
@@ -52,6 +54,8 @@ export const VERDICT_RULES = {
     qualityBelow: 35,
     riskAtLeast: 70,
     dilutionAbove: 0.1,
+    /** Same threshold as the user's US research prompt ("nadmierne SBC, powyżej ok. 15% przychodów"). */
+    sbcToRevenueAbove: 0.15,
     expensiveValuationBelow: 25,
     expensiveUnlessGrowthAtLeast: 60,
   },
@@ -89,6 +93,8 @@ export function computeVerdict(i: VerdictInputs): Verdict {
   if (q < A.qualityBelow) red.push(`Słaba jakość biznesu: ${s(q)} (próg ${A.qualityBelow}).`);
   if (r !== null && r >= A.riskAtLeast) red.push(`Wysokie ryzyko: ${s(r)} (próg ${A.riskAtLeast}).`);
   if (d !== null && d > A.dilutionAbove) red.push(`Silne rozwodnienie: liczba akcji ${pct(d)} r/r.`);
+  const sbc = isNum(i.sbcToRevenue) ? i.sbcToRevenue : null;
+  if (sbc !== null && sbc > A.sbcToRevenueAbove) red.push(`Nadmierne wynagrodzenia w akcjach (SBC): ${pct(sbc).replace('+', '')} przychodów (próg ${Math.round(A.sbcToRevenueAbove * 100)}%).`);
   if (v !== null && v < A.expensiveValuationBelow && g < A.expensiveUnlessGrowthAtLeast) red.push(`Bardzo droga wycena (${s(v)}) bez wzrostu, który by ją uzasadniał (wzrost ${s(g)}).`);
   if (red.length) return { code: 'avoid', label: VERDICT_LABEL.avoid, reasons: red, notes: [] };
 

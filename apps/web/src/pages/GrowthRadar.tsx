@@ -16,6 +16,7 @@ const TYPES: Array<[string, string]> = [
   ['fcf_turned_positive', 'FCF stał się dodatni'],
   ['became_profitable', 'Osiągnięcie zysku'],
   ['capex_increase', 'Wzrost nakładów inwestycyjnych'],
+  ['backlog_outpacing_revenue', 'Backlog (RPO) rośnie szybciej niż przychody'],
   ['high_dilution', 'Duże rozwodnienie (ostrzeżenie)'],
 ];
 

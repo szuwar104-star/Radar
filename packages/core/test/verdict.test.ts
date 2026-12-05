@@ -41,6 +41,12 @@ describe('computeVerdict', () => {
     expect(computeVerdict({ ...base, valuation: null, sharesGrowthYoY: 0.2 }).code).toBe('avoid');
   });
 
+  it('SBC above 15% of revenue is a red flag, with or without a price', () => {
+    expect(computeVerdict({ ...base, sbcToRevenue: 0.2 }).code).toBe('avoid');
+    expect(computeVerdict({ ...base, valuation: null, sbcToRevenue: 0.2 }).reasons[0]).toContain('SBC');
+    expect(computeVerdict({ ...base, sbcToRevenue: 0.1 }).code).toBe('buy');
+  });
+
   it('no verdict when quality or growth is missing', () => {
     const v = computeVerdict({ ...base, growth: null });
     expect(v.code).toBeNull();

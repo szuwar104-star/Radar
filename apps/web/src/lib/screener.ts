@@ -12,6 +12,7 @@ export interface UiFilter {
 /** Display scale per unit: pct entered as 20 → 0.20; money entered in $M. */
 export function scaleFor(field: string): { factor: number; suffix: string } {
   const unit = FIELD_BY_KEY.get(field)?.unit;
+  if (field === 'price') return { factor: 1, suffix: '' }; // a share price is entered as-is, not in millions
   if (unit === 'pct') return { factor: 0.01, suffix: '%' };
   if (unit === 'money') return { factor: 1e6, suffix: 'M' };
   if (unit === 'ratio') return { factor: 1, suffix: '×' };

@@ -117,6 +117,14 @@ export function computeMetrics(input: MetricInputs): MetricSet {
   put('operatingIncomeGrowthYoY', growth(inc?.operatingIncome ?? null, prior?.income.operatingIncome ?? null), b, pe, `zysk operacyjny ${b} r/r (brak, gdy baza ≤ 0)`);
   put('epsGrowthYoY', growth(inc?.epsDiluted ?? null, prior?.income.epsDiluted ?? null), b, pe, `rozwodniony EPS ${b} r/r (brak, gdy baza ≤ 0)`);
   put('fcfGrowthYoY', growth(fcf, prior ? freeCashFlow(prior) : null), b, pe, `wolne przepływy ${b} r/r (brak, gdy baza ≤ 0)`);
+  put(
+    'rpoGrowthYoY',
+    growth(bal?.remainingPerformanceObligation ?? null, prior?.balance.remainingPerformanceObligation ?? null),
+    'MRQ',
+    pe,
+    'pozostałe zobowiązania do wykonania (RPO, zakontraktowany backlog) wobec stanu sprzed roku',
+    'spółka nie raportuje RPO w SEC albo brak stanu sprzed roku',
+  );
   const qs = quarters(input.periods);
   const qYoY = quarterlyYoY(qs, (p) => p.income.revenue);
   const lastQ = qYoY[qYoY.length - 1];

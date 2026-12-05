@@ -9,6 +9,7 @@ export const SIGNAL_PL: Record<string, string> = {
   became_profitable: 'osiągnięcie zysku',
   high_dilution: 'duże rozwodnienie',
   capex_increase: 'wzrost capex',
+  backlog_outpacing_revenue: 'backlog rośnie szybciej niż przychody',
 };
 export const STATUS_PL: Record<string, string> = { queued: 'w kolejce', running: 'w toku', done: 'gotowy', failed: 'błąd', cancelled: 'anulowany', partial: 'częściowo' };
 

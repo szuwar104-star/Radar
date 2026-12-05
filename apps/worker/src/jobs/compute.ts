@@ -102,6 +102,7 @@ export async function computeCompany(env: Env, companyId: number): Promise<{ met
     valuation: scores.valuation.value,
     risk: scores.risk.value,
     sharesGrowthYoY: metrics.sharesGrowthYoY?.value ?? null,
+    sbcToRevenue: metrics.sbcToRevenue?.value ?? null,
   });
   const signals = detectSignals(periods);
   const issues = checkPeriods(periods);

@@ -11,7 +11,8 @@ export type SignalType =
   | 'fcf_turned_positive'
   | 'became_profitable'
   | 'high_dilution'
-  | 'capex_increase';
+  | 'capex_increase'
+  | 'backlog_outpacing_revenue';
 
 export interface GrowthSignal {
   signalType: SignalType;
@@ -33,6 +34,10 @@ export interface SignalThresholds {
   dilutionYoY: number;
   capexIncrease: number;
   minRevenue: number; // ignore tiny companies' noise (in reporting currency)
+  /** Backlog (RPO) must grow at least this much y/y … */
+  backlogGrowthMin: number;
+  /** … and this many percentage points faster than quarterly revenue y/y. */
+  backlogVsRevenuePp: number;
 }
 
 export const DEFAULT_THRESHOLDS: SignalThresholds = {
@@ -41,6 +46,8 @@ export const DEFAULT_THRESHOLDS: SignalThresholds = {
   dilutionYoY: 0.05,
   capexIncrease: 0.3,
   minRevenue: 10_000_000,
+  backlogGrowthMin: 0.1,
+  backlogVsRevenuePp: 0.05,
 };
 
 const fmtPct = (x: number) => `${(x * 100).toFixed(1).replace('.', ',')}%`;
@@ -206,6 +213,31 @@ export function detectSignals(periods: FinancialPeriod[], t: SignalThresholds = 
         explanation: `Nakłady inwestycyjne TTM wzrosły o ${fmtPct(cNow / cPrev - 1)} r/r — może to oznaczać rozbudowę mocy; kontekst sprawdź w raportach spółki.`,
         confidence: conf * 0.8,
         source: source(used),
+      });
+    }
+  }
+
+  // Backlog growing faster than revenue: future revenue already contracted ("backlog rośnie szybciej niż przychody").
+  const yearAgo = [...qs].reverse().find((p) => {
+    const days = (Date.parse(last.periodEnd) - Date.parse(p.periodEnd)) / 86_400_000;
+    return days >= 350 && days <= 380;
+  });
+  const rpoNow = last.balance.remainingPerformanceObligation;
+  const rpoPrev = yearAgo?.balance.remainingPerformanceObligation ?? null;
+  const lastRevYoY = quarterlyYoY(qs, (p) => p.income.revenue).at(-1);
+  if (yearAgo && isNum(rpoNow) && isNum(rpoPrev) && rpoPrev > 0 && lastRevYoY && isNum(lastRevYoY.value) && lastRevYoY.periodEnd === last.periodEnd) {
+    const rpoG = rpoNow / rpoPrev - 1;
+    if (rpoG >= t.backlogGrowthMin && rpoG - lastRevYoY.value >= t.backlogVsRevenuePp) {
+      out.push({
+        signalType: 'backlog_outpacing_revenue',
+        polarity: 'positive',
+        metric: 'Backlog (RPO) wobec przychodów',
+        periodEnd: last.periodEnd,
+        previousValue: rpoPrev,
+        currentValue: rpoNow,
+        explanation: `Zakontraktowany backlog (RPO) wzrósł o ${fmtPct(rpoG)} r/r, a przychody kwartalne o ${fmtPct(lastRevYoY.value)} r/r, czyli backlog rośnie o ${fmtPp(rpoG - lastRevYoY.value)} pp szybciej. Część przyszłych przychodów jest już podpisana.`,
+        confidence: 0.85 - derivedPenalty([last, yearAgo]),
+        source: source([yearAgo, last]),
       });
     }
   }
