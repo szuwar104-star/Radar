@@ -28,19 +28,26 @@ const jobCap = envNumber('ROW_BUDGET', 40000, 1000);
 const dailyBudget = Math.min(envNumber('D1_DAILY_BUDGET', 85000, 1000), D1_FREE_DAILY_ROWS);
 const onlyCiks = (process.env.CIKS ?? '').split(',').map((s: string) => s.trim()).filter(Boolean);
 
+/**
+ * Bump when the SEC normalizer changes what it stores (e.g. new concepts). Companies imported
+ * before this moment go first, so every stored company is re-read within a few daily runs.
+ * 2026-12-07: D&A from DepreciationDepletionAndAmortization, more debt concepts, zero debt.
+ */
+const PARSER_CHANGED_AT = '2026-12-07 07:00:00';
+
 const ctx = scriptContext();
 const { db, env, pending } = ctx;
 
 async function main() {
   const where = onlyCiks.length
     ? `cik IN (${onlyCiks.map((c: string) => `'${c.replace(/\D/g, '').padStart(10, '0')}'`).join(', ')})`
-    : `cik IS NOT NULL AND (fundamentals_updated_at IS NULL OR fundamentals_updated_at < datetime('now', '-20 days') OR priority > 0)
+    : `cik IS NOT NULL AND (fundamentals_updated_at IS NULL OR fundamentals_updated_at < datetime('now', '-20 days') OR fundamentals_updated_at < ?2 OR priority > 0)
        -- Skip companies SEC has no XBRL data for (mostly foreign ADRs): retry them once a month, not every day.
        AND NOT EXISTS (SELECT 1 FROM job_errors e WHERE e.subject = CAST(companies.id AS TEXT)
                        AND e.message LIKE 'company.fundamentals: %404%' AND e.created_at > datetime('now', '-30 days'))`;
   const { results } = await db
-    .prepare(`SELECT id, cik, name FROM companies WHERE ${where} ORDER BY priority DESC, fundamentals_updated_at IS NOT NULL, fundamentals_updated_at, id LIMIT ?1`)
-    .bind(limit)
+    .prepare(`SELECT id, cik, name FROM companies WHERE ${where} ORDER BY priority DESC, (fundamentals_updated_at IS NOT NULL AND fundamentals_updated_at < ?2) DESC, fundamentals_updated_at IS NOT NULL, fundamentals_updated_at, id LIMIT ?1`)
+    .bind(limit, PARSER_CHANGED_AT)
     .all<{ id: number; cik: string; name: string }>();
   if (results.length === 0) {
     console.log('Nothing to import. Import the company list in the app first, or every company is fresh.');

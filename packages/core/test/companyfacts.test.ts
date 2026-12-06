@@ -115,6 +115,43 @@ describe('normalizeCompanyFacts (edge cases seen in live SEC data)', () => {
   });
 });
 
+describe('normalizeCompanyFacts (EBITDA and debt inputs)', () => {
+  const fy = (r: ReturnType<typeof normalizeCompanyFacts>) => r.periods.find((p) => p.periodType === 'FY' && p.periodEnd === '2023-12-31')!;
+
+  it('reads D&A from DepreciationDepletionAndAmortization (the common us-gaap tag)', () => {
+    const data = buildSyntheticCompanyFacts();
+    const g = data.facts['us-gaap']!;
+    g['DepreciationDepletionAndAmortization'] = { units: { USD: g['ShareBasedCompensation']!.units['USD']!.map((f) => ({ ...f })) } };
+    const res = normalizeCompanyFacts(data);
+    expect(fy(res).cashFlow.depreciationAmortization).toBe(fy(res).cashFlow.stockBasedCompensation);
+  });
+
+  it('counts debt as zero when the company reports no debt concept at all', () => {
+    const data = buildSyntheticCompanyFacts();
+    delete data.facts['us-gaap']!['LongTermDebtNoncurrent'];
+    delete data.facts['us-gaap']!['LongTermDebtCurrent'];
+    const res = normalizeCompanyFacts(data);
+    expect(fy(res).balance.totalDebt).toBe(0);
+    expect(fy(res).derivedFields).toContain('totalDebt:none-reported');
+  });
+
+  it('keeps debt unknown when debt was tagged recently under a concept we do not read', () => {
+    const data = buildSyntheticCompanyFacts();
+    const g = data.facts['us-gaap']!;
+    g['LongTermDebtNoncurrent']!.units['USD'] = g['LongTermDebtNoncurrent']!.units['USD']!.filter((f) => f.end > '2023-12-31');
+    delete g['LongTermDebtCurrent'];
+    expect(fy(normalizeCompanyFacts(data)).balance.totalDebt).toBeNull();
+  });
+
+  it('reads long-term notes (LongTermNotesAndLoans) as long-term debt', () => {
+    const data = buildSyntheticCompanyFacts();
+    const g = data.facts['us-gaap']!;
+    g['LongTermNotesAndLoans'] = g['LongTermDebtNoncurrent']!;
+    delete g['LongTermDebtNoncurrent'];
+    expect(fy(normalizeCompanyFacts(data)).balance.totalDebt).toBe(110 * M);
+  });
+});
+
 describe('normalizeCompanyFacts (no annual report yet)', () => {
   it('still builds quarters from 10-Q year-to-date data', () => {
     const data = buildSyntheticCompanyFacts();

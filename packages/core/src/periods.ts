@@ -79,6 +79,8 @@ const CASH_KEYS: (keyof CashFlowStatement)[] = [
   'depreciationAmortization',
 ];
 
+const perShare = (value: Num, shares: Num): Num => (isNum(value) && isNum(shares) && shares > 0 ? value / shares : null);
+
 export function ttmAt(qs: FinancialPeriod[], endIdx: number): TwelveMonthView | null {
   const window = fourConsecutive(qs, endIdx);
   if (!window) return null;
@@ -88,6 +90,10 @@ export function ttmAt(qs: FinancialPeriod[], endIdx: number): TwelveMonthView | 
   );
   income.sharesBasicWeighted = avg(window.map((w) => w.income.sharesBasicWeighted));
   income.sharesDilutedWeighted = avg(window.map((w) => w.income.sharesDilutedWeighted));
+  // EPS is not additive, so a quarter derived as FY − 9M (usually Q4) has none and the
+  // sum above is null. Fall back to TTM net income / average weighted shares.
+  if (!isNum(income.epsDiluted)) income.epsDiluted = perShare(income.netIncome, income.sharesDilutedWeighted ?? income.sharesBasicWeighted);
+  if (!isNum(income.epsBasic)) income.epsBasic = perShare(income.netIncome, income.sharesBasicWeighted ?? income.sharesDilutedWeighted);
   const cashFlow = sumFields(
     window.map((w) => w.cashFlow),
     CASH_KEYS,

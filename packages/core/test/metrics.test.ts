@@ -70,6 +70,15 @@ describe('computeMetrics', () => {
     expect(m.revenueGrowthYoY!.value).toBeCloseTo(745 / 536 - 1);
   });
 
+  it('derives TTM EPS from net income / weighted shares when a quarter has no EPS (Q4 = FY − 9M)', () => {
+    const v = latestTwelveMonths(periods)!;
+    const prior = yearAgoView(periods, v)!;
+    const eps = (x: typeof v) => x.income.netIncome! / x.income.sharesDilutedWeighted!;
+    expect(v.income.epsDiluted).toBeCloseTo(eps(v));
+    expect(m.epsGrowthYoY!.value).toBeCloseTo(eps(v) / eps(prior) - 1);
+    expect(m.peg!.value).toBeCloseTo(m.pe!.value! / (m.epsGrowthYoY!.value! * 100));
+  });
+
   it('computes market cap from price × cover-page shares', () => {
     expect(m.marketCap!.value).toBeCloseTo(20 * 110_500_000);
   });
