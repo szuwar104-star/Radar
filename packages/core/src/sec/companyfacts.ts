@@ -94,17 +94,20 @@ const INCOME: Record<keyof IncomeStatement, FieldSpec> = {
   epsDiluted: D(['EarningsPerShareDiluted', 'EarningsPerShareBasicAndDiluted'], ['DilutedEarningsLossPerShare'], 'perShare', false),
   sharesBasicWeighted: D(['WeightedAverageNumberOfSharesOutstandingBasic'], ['WeightedAverageShares'], 'shares', false),
   sharesDilutedWeighted: D(['WeightedAverageNumberOfDilutedSharesOutstanding'], ['AdjustedWeightedAverageShares'], 'shares', false),
-  depreciationAmortization: D(['DepreciationDepreciationAndAmortization', 'DepreciationAndAmortization', 'DepreciationAmortizationAndAccretionNet'], ['DepreciationAndAmortisationExpense']),
+  depreciationAmortization: D(['DepreciationDepletionAndAmortization', 'DepreciationAndAmortization', 'DepreciationAmortizationAndAccretionNet'], ['DepreciationAndAmortisationExpense']),
 };
 
 const CASH: Record<keyof CashFlowStatement, FieldSpec> = {
   operatingCashFlow: D(['NetCashProvidedByUsedInOperatingActivities', 'NetCashProvidedByUsedInOperatingActivitiesContinuingOperations'], ['CashFlowsFromUsedInOperatingActivities']),
-  capitalExpenditure: D(['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets', 'PaymentsForCapitalImprovements'], ['PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities']),
+  capitalExpenditure: D(['PaymentsToAcquirePropertyPlantAndEquipment', 'PaymentsToAcquireProductiveAssets', 'PaymentsToAcquireOtherPropertyPlantAndEquipment', 'PaymentsForCapitalImprovements'], ['PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities']),
   stockBasedCompensation: D(['ShareBasedCompensation', 'AllocatedShareBasedCompensationExpense'], ['AdjustmentsForSharebasedPayments']),
   shareRepurchase: D(['PaymentsForRepurchaseOfCommonStock'], ['PaymentsToAcquireOrRedeemEntitysShares']),
   shareIssuance: D(['ProceedsFromIssuanceOfCommonStock'], ['ProceedsFromIssuingShares']),
   dividendsPaid: D(['PaymentsOfDividends', 'PaymentsOfDividendsCommonStock'], ['DividendsPaidClassifiedAsFinancingActivities']),
-  depreciationAmortization: D(['DepreciationDepreciationAndAmortization', 'DepreciationAndAmortization'], ['AdjustmentsForDepreciationAndAmortisationExpense']),
+  depreciationAmortization: D(
+    ['DepreciationDepletionAndAmortization', 'DepreciationAndAmortization', 'DepreciationAmortizationAndAccretionNet', 'Depreciation'],
+    ['AdjustmentsForDepreciationAndAmortisationExpense'],
+  ),
 };
 
 const BAL: Record<Exclude<keyof BalanceSheet, 'totalDebt' | 'shortTermDebt' | 'longTermDebt'>, FieldSpec> = {
@@ -120,11 +123,13 @@ const BAL: Record<Exclude<keyof BalanceSheet, 'totalDebt' | 'shortTermDebt' | 'l
 };
 
 const DEBT = {
-  ltNoncurrent: D(['LongTermDebtNoncurrent', 'LongTermDebtAndCapitalLeaseObligations'], ['NoncurrentPortionOfNoncurrentBorrowings', 'LongtermBorrowings']),
+  ltNoncurrent: D(['LongTermDebtNoncurrent', 'LongTermDebtAndCapitalLeaseObligations', 'LongTermNotesPayable', 'LongTermNotesAndLoans'], ['NoncurrentPortionOfNoncurrentBorrowings', 'LongtermBorrowings']),
   ltTotal: D(['LongTermDebt'], []),
   ltCurrent: D(['LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent'], ['CurrentPortionOfNoncurrentBorrowings']),
-  debtCurrent: D(['DebtCurrent'], ['ShorttermBorrowings', 'CurrentBorrowings']),
+  debtCurrent: D(['DebtCurrent', 'NotesPayableCurrent'], ['ShorttermBorrowings', 'CurrentBorrowings']),
   stBorrowings: D(['ShortTermBorrowings', 'CommercialPaper'], []),
+  // Total debt (current + non-current) as some filers tag it only in the debt note.
+  combined: D(['DebtLongtermAndShorttermCombinedAmount', 'LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities', 'DebtAndCapitalLeaseObligations'], []),
 };
 
 // ------------------------------------------------------------------ helpers
@@ -344,6 +349,13 @@ export function normalizeCompanyFacts(data: SecCompanyFacts, provider = 'sec'): 
   const balR = Object.fromEntries(Object.entries(BAL).map(([k, s]) => [k, load(`balance.${k}`, s, true)])) as Record<keyof typeof BAL, Resolved | null>;
   const debtR = Object.fromEntries(Object.entries(DEBT).map(([k, s]) => [k, load(`debt.${k}`, s, true)])) as Record<keyof typeof DEBT, Resolved | null>;
 
+  // Latest instant date with any debt fact, to tell "no debt" from "debt tagged under another name".
+  const lastDebtFact = Object.values(debtR).reduce<string>((acc, r) => {
+    for (const k of r?.byKey.keys() ?? []) if (!k.includes('|') && k > acc) acc = k;
+    return acc;
+  }, '');
+  const debtTaggedSince = (from: string) => lastDebtFact >= from;
+
   const fillBalance = (end: string, derived: string[]): { bal: BalanceSheet; restated: boolean } => {
     const bal = emptyBalance();
     let restated = false;
@@ -372,9 +384,17 @@ export function normalizeCompanyFacts(data: SecCompanyFacts, provider = 'sec'): 
       bal.longTermDebt = ltCur !== null ? ltTot - ltCur : null;
       bal.totalDebt = ltTot + (stb ?? 0);
       derived.push('totalDebt:from-LongTermDebt');
+    } else if (iv('combined') !== null) {
+      bal.totalDebt = iv('combined');
+      derived.push('totalDebt:combined');
     } else if (currentPart !== null) {
       bal.totalDebt = currentPart;
       derived.push('totalDebt:current-only');
+    } else if (bal.totalAssets !== null && !debtTaggedSince(addDays(end, -730))) {
+      // No debt concept at all in the last two years of filings (e.g. Arista, Palantir):
+      // the company reports no borrowings, so count debt as zero instead of "unknown".
+      bal.totalDebt = 0;
+      derived.push('totalDebt:none-reported');
     }
     if (bal.totalLiabilities === null && bal.totalAssets !== null && bal.shareholdersEquity !== null) {
       bal.totalLiabilities = bal.totalAssets - bal.shareholdersEquity;

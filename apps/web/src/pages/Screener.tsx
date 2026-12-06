@@ -40,6 +40,13 @@ const BEST_PRESET = 'most-attractive';
 
 const OP_SYMBOL: Record<string, string> = { gt: '>', gte: '≥', lt: '<', lte: '≤', between: 'między', in: '∈', contains: 'zawiera', eq: '=', notNull: 'ma wartość', isNull: 'brak danych' };
 
+const filterText = (f: ScreenerFilter) => {
+  const sc = scaleFor(f.field);
+  const v = Array.isArray(f.value) ? f.value.join('/') : typeof f.value === 'string' ? f.value : typeof f.value === 'number' ? String(+(f.value / sc.factor).toPrecision(6)) + sc.suffix : '';
+  const v2 = f.value2 !== undefined ? `–${+(f.value2 / sc.factor).toPrecision(6)}${sc.suffix}` : '';
+  return `${FIELD_BY_KEY.get(f.field)?.label ?? f.field} ${OP_SYMBOL[f.op] ?? f.op} ${v}${v2}`;
+};
+
 
 function FieldSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
@@ -178,6 +185,19 @@ export default function Screener() {
         ),
       ) as Record<SignalTab, number>,
     placeholderData: keepPreviousData,
+  });
+  // When nothing passes, show how many companies meet each condition on its own, so the
+  // blocking condition (or missing data) is visible instead of a bare "0 spółek".
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
+  const breakdown = useQuery({
+    queryKey: ['screener-breakdown', applied, search],
+    enabled: breakdownOpen && applied.length > 0,
+    queryFn: async () => {
+      const count = (filters: ScreenerFilter[]) =>
+        api<ScreenResult>('/screener', { method: 'POST', json: { filters, sort, page: 1, pageSize: 1, search: search || undefined, columns: ['symbol'] } }).then((r) => r.total);
+      const [base, ...each] = await Promise.all([count([]), ...applied.map((f) => count([f]))]);
+      return { base, each };
+    },
   });
   const { data, error, isFetching } = useQuery({ queryKey: ['screener', body], queryFn: () => api<ScreenResult>('/screener', { method: 'POST', json: body }), placeholderData: keepPreviousData });
   const screens = useQuery({ queryKey: ['screens'], queryFn: () => api<{ screens: Array<{ id: number; name: string; query: { filters: ScreenerFilter[]; sort: typeof sort; columns?: string[] } }> }>('/screens') });
@@ -360,8 +380,31 @@ export default function Screener() {
           <div className="p-3">
             <Empty title="Żadna spółka nie spełnia warunków">
               {tab !== 'all' && <>Sprawdź zakładkę „Wszystkie”: może spółki nie mają jeszcze sygnału albo żadna nie spełnia progów tej grupy. </>}
+              {applied.length > 0 && <>Liczby przy zakładkach też uwzględniają filtry powyżej: wszystkie warunki muszą być spełnione naraz. </>}
               Jeśli baza jest pusta, zaimportuj listę spółek i fundamenty w zakładce <Link to="/data-sources" className="text-accent underline">Źródła danych</Link>.
             </Empty>
+            {applied.length > 0 && (
+              <div className="mt-3 text-sm">
+                {!breakdownOpen ? (
+                  <Button size="sm" onClick={() => setBreakdownOpen(true)}>
+                    Który warunek odcina spółki?
+                  </Button>
+                ) : !breakdown.data ? (
+                  breakdown.error ? <ErrorBox error={breakdown.error} /> : <Loading />
+                ) : (
+                  <>
+                    <div className="mb-1 text-muted">Spółki w bazie: {breakdown.data.base.toLocaleString('pl-PL')}. Ile spełnia każdy warunek osobno (brak danych = niespełniony):</div>
+                    <ul className="space-y-0.5">
+                      {applied.map((f, i) => (
+                        <li key={i} className={cx(breakdown.data.each[i] === 0 && 'text-neg')}>
+                          {filterText(f)}: <b>{breakdown.data.each[i]!.toLocaleString('pl-PL')}</b>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <div className="scroll-thin max-h-[calc(100vh-330px)] overflow-auto">
@@ -426,8 +469,7 @@ export default function Screener() {
         <div className="flex flex-wrap gap-1">
           {applied.map((f, i) => (
             <Badge key={i} tone="accent">
-              {FIELD_BY_KEY.get(f.field)?.label} {OP_SYMBOL[f.op] ?? f.op} {Array.isArray(f.value) ? f.value.join('/') : typeof f.value === 'string' ? f.value : typeof f.value === 'number' ? String(+(f.value / scaleFor(f.field).factor).toPrecision(6)) + scaleFor(f.field).suffix : ''}
-              {f.value2 !== undefined ? `–${+(f.value2 / scaleFor(f.field).factor).toPrecision(6)}${scaleFor(f.field).suffix}` : ''}
+              {filterText(f)}
             </Badge>
           ))}
         </div>

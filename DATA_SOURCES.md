@@ -52,7 +52,7 @@ Implementacja: `packages/core/src/sec/companyfacts.ts`, testy na syntetycznym ze
 | Korekty | Wygrywa wartość z najpóźniej złożonego raportu; `restated = 1`, jeśli którykolwiek raport podał inną wartość za ten okres |
 | Oznaczenie roku obrotowego | `fy`/`fp` z **najwcześniejszego** raportu dla danego okresu (późniejsze raporty powtarzają go jako dane porównawcze ze swoim `fy`) |
 | Zysk brutto | Wyliczany jako przychody − koszt sprzedaży, gdy nie jest oznaczony |
-| Zadłużenie | `LongTermDebtNoncurrent` + część bieżąca (`DebtCurrent` lub `LongTermDebtCurrent` + `ShortTermBorrowings`). Gdy brak oznaczenia długu bieżącego, zapisujemy flagę `totalDebt:no-current-debt-tagged`. Gdy nie ma żadnych oznaczeń długu, zadłużenie jest **puste, a nie zerowe** — znane ograniczenie dla spółek bez długu, które nic nie oznaczają |
+| Zadłużenie | `LongTermDebtNoncurrent` (lub `LongTermNotesPayable` / `LongTermNotesAndLoans`) + część bieżąca (`DebtCurrent` / `NotesPayableCurrent` lub `LongTermDebtCurrent` + `ShortTermBorrowings`); w drugiej kolejności łączna kwota z noty o zadłużeniu (`DebtLongtermAndShorttermCombinedAmount`, flaga `totalDebt:combined`). Gdy brak oznaczenia długu bieżącego, zapisujemy flagę `totalDebt:no-current-debt-tagged`. Gdy spółka przez ostatnie 2 lata nie oznaczyła **żadnego** pojęcia długu (np. Arista, Palantir), zadłużenie = 0 z flagą `totalDebt:none-reported`; jeśli dług był oznaczany niedawno, ale nie na ten dzień, zostaje puste |
 | Zobowiązania razem | Wyliczane jako aktywa − kapitał własny, gdy nie są oznaczone (z flagą) |
 
 ## Zasada przy rozbieżności dostawców
